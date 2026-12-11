@@ -375,6 +375,7 @@ export function BillingProvider({ children }) {
   // Active POS Customer & Payment state (voice & UI sync)
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [orderPlatform, setOrderPlatform] = useState(''); // '' (Direct) | 'Swiggy' | 'Zomato' | 'Azu Mart' | 'Zaaros'
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [splitDraft, setSplitDraft] = useState({ source: null, value: '' });
 
@@ -385,6 +386,7 @@ export function BillingProvider({ children }) {
   const resetPaymentDraft = useCallback(() => {
     setPaymentMode('Cash');
     setSplitDraft({ source: null, value: '' });
+    setOrderPlatform('');
   }, []);
 
   const startEditOrder = useCallback((order) => {
@@ -393,6 +395,7 @@ export function BillingProvider({ children }) {
     setCart((order.items || []).map((it) => ({ ...it })));
     setCustomerName(order.customerName || '');
     setCustomerPhone(order.customerPhone || '');
+    setOrderPlatform(order.platform || '');
     const mode = order.paymentMode || 'Cash';
     setPaymentMode(mode);
     if (mode === SPLIT_PAYMENT_MODE && order.paymentSplit) {
@@ -667,15 +670,18 @@ export function BillingProvider({ children }) {
   const clearCart = useCallback(() => {
     setCart([]);
     setSplitDraft({ source: null, value: '' });
+    setOrderPlatform('');
   }, []);
 
   const cartTotal = cart.reduce((sum, c) => sum + c.unitPrice * c.qty, 0);
   const cartCount = cart.reduce((sum, c) => sum + c.qty, 0);
 
   const finalizeOrder = useCallback(
-    ({ paymentMode, paymentSplit, customerName, customerPhone }) => {
+    ({ paymentMode, paymentSplit, customerName, customerPhone, platform }) => {
       const now = new Date();
       const resolvedMode = paymentMode || 'Cash';
+      const resolvedPlatform =
+        platform !== undefined ? platform || '' : orderPlatform || '';
       const normalizedSplit =
         resolvedMode === SPLIT_PAYMENT_MODE && paymentSplit
           ? {
@@ -691,6 +697,8 @@ export function BillingProvider({ children }) {
         // Update existing invoice in place
         const targetInvoiceNo = editingOrder.invoiceNo;
         const resolvedEditMode = paymentMode || editingOrder.paymentMode || 'Cash';
+        const resolvedEditPlatform =
+          platform !== undefined ? platform || '' : editingOrder.platform || '';
         const editSplit =
           resolvedEditMode === SPLIT_PAYMENT_MODE && paymentSplit
             ? {
@@ -706,6 +714,7 @@ export function BillingProvider({ children }) {
           date: now.toISOString(),
           paymentMode: resolvedEditMode,
           paymentSplit: editSplit,
+          platform: resolvedEditPlatform || undefined,
           customerName: customerName !== undefined ? customerName : editingOrder.customerName,
           customerPhone: customerPhone !== undefined ? customerPhone : editingOrder.customerPhone,
           items: cart.map((c) => ({ ...c })),
@@ -735,6 +744,7 @@ export function BillingProvider({ children }) {
         invoiceNo,
         date: now.toISOString(),
         paymentMode: resolvedMode,
+        ...(resolvedPlatform ? { platform: resolvedPlatform } : {}),
         ...(normalizedSplit ? { paymentSplit: normalizedSplit } : {}),
         customerName: customerName || '',
         customerPhone: customerPhone || '',
@@ -746,7 +756,7 @@ export function BillingProvider({ children }) {
       localStorage.setItem(COUNTER_KEY, String(invoiceNo));
       return order;
     },
-    [cart, cartTotal, orders, editingOrder]
+    [cart, cartTotal, orders, editingOrder, orderPlatform]
   );
 
   const deleteOrder = useCallback((invoiceNo) => {
@@ -776,6 +786,8 @@ export function BillingProvider({ children }) {
     setCustomerName,
     customerPhone,
     setCustomerPhone,
+    orderPlatform,
+    setOrderPlatform,
     paymentMode,
     setPaymentMode,
     splitDraft,

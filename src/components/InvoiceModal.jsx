@@ -3,6 +3,7 @@ import { X, Printer, CheckCircle2 } from 'lucide-react';
 import { useBilling } from '../context/BillingContext';
 import logo2 from '../assets/Logo/Logo_2.png';
 import { isSplitPaymentOrder, getOrderPaymentAmounts } from '../utils/paymentUtils';
+import { normalizeOrderPlatform } from '../utils/orderPlatformUtils';
 
 const CLOSE_AFTER = 20; // seconds
 
@@ -167,6 +168,11 @@ export default function InvoiceModal({ order, onClose }) {
             <div className="flex justify-between text-[13px] text-black mb-1">
               <div>
                 <span className="font-black text-black">{order.paymentMode}</span>
+                {normalizeOrderPlatform(order.platform) !== 'Direct' && (
+                  <div className="font-extrabold text-black">
+                    Channel: {normalizeOrderPlatform(order.platform)}
+                  </div>
+                )}
                 {order.customerName && <div className="font-bold text-black">Customer: {order.customerName}</div>}
                 {order.customerPhone && <div className="font-semibold text-black">Phone: {order.customerPhone}</div>}
               </div>

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Search,
   FileSpreadsheet,
+  ArrowDownToLine,
   Eye,
   Pencil,
   Trash2,
@@ -26,6 +27,15 @@ import {
 import { useBilling } from '../context/BillingContext';
 import { exportOrdersToExcel } from '../utils/excelExport';
 import { generateInvoicePdf } from '../utils/pdfExport';
+import {
+  PlatformLogo,
+  PlatformBadge,
+} from './OrderPlatformBadge';
+import {
+  ORDER_PLATFORMS,
+  getPlatformConfig,
+  normalizeOrderPlatform,
+} from '../utils/orderPlatformUtils';
 import {
   PAYMENT_MODES,
   SPLIT_PAYMENT_MODE,
@@ -83,6 +93,7 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
     useBilling();
   const [query, setQuery] = useState('');
   const [payment, setPayment] = useState('All');
+  const [platformFilter, setPlatformFilter] = useState('All'); // 'All' | 'Direct' | 'Swiggy' | 'Zomato' | 'Azu Mart' | 'Zaaros'
 
   // Persist period filter in localStorage so refresh preserves user's choice
   const [period, setPeriod] = useState(() => {
@@ -100,6 +111,18 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
   const [to, setTo] = useState('');
   const [copiedPhone, setCopiedPhone] = useState(null);
   const [deleteTargetOrder, setDeleteTargetOrder] = useState(null);
+  const [exportAnimState, setExportAnimState] = useState('idle'); // 'idle' | 'downloading' | 'done'
+
+  useEffect(() => {
+    if (exportAnimState === 'downloading') {
+      const t = setTimeout(() => setExportAnimState('done'), 650);
+      return () => clearTimeout(t);
+    }
+    if (exportAnimState === 'done') {
+      const t = setTimeout(() => setExportAnimState('idle'), 1200);
+      return () => clearTimeout(t);
+    }
+  }, [exportAnimState]);
 
   const handleSetPeriod = (p) => {
     setPeriod(p);
@@ -134,7 +157,7 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
 
   const editedCount = useMemo(() => orders.filter((o) => o.isEdited).length, [orders]);
 
-  const filtered = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     const today = new Date();
     const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const todayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
@@ -155,11 +178,13 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
       if (query) {
         const q = query.toLowerCase();
         const inItems = o.items.some((it) => it.name.toLowerCase().includes(q));
+        const platformName = normalizeOrderPlatform(o.platform).toLowerCase();
         const inMeta =
           String(o.invoiceNo).includes(q) ||
           (o.customerName || '').toLowerCase().includes(q) ||
           (o.customerPhone || '').toLowerCase().includes(q) ||
-          (o.paymentMode || '').toLowerCase().includes(q);
+          (o.paymentMode || '').toLowerCase().includes(q) ||
+          platformName.includes(q);
         if (!inItems && !inMeta) return false;
       }
 
@@ -179,6 +204,29 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
       return true;
     });
   }, [orders, query, payment, period, from, to]);
+
+  const platformCounts = useMemo(() => {
+    const counts = {
+      All: baseFiltered.length,
+      Direct: 0,
+      Swiggy: 0,
+      Zomato: 0,
+      'Azu Mart': 0,
+      Zaaros: 0,
+    };
+    baseFiltered.forEach((o) => {
+      const ch = normalizeOrderPlatform(o.platform);
+      counts[ch] = (counts[ch] || 0) + 1;
+    });
+    return counts;
+  }, [baseFiltered]);
+
+  const filtered = useMemo(() => {
+    if (platformFilter === 'All') return baseFiltered;
+    return baseFiltered.filter(
+      (o) => normalizeOrderPlatform(o.platform) === platformFilter
+    );
+  }, [baseFiltered, platformFilter]);
 
   const totalRevenue = filtered.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const avgBill = filtered.length > 0 ? totalRevenue / filtered.length : 0;
@@ -203,7 +251,13 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
       ? Math.round((paymentSummary.cash / (paymentSummary.cash + paymentSummary.upi)) * 100)
       : 0;
 
-  const hasActiveFilters = period !== 'Today' || from || to || payment !== 'All' || query;
+  const hasActiveFilters =
+    period !== 'Today' ||
+    from ||
+    to ||
+    payment !== 'All' ||
+    platformFilter !== 'All' ||
+    query;
 
   const formatDateTime = (dateStr) => {
     if (!dateStr) return '—';
@@ -220,156 +274,125 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
 
   return (
     <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-gradient-to-b from-[#fffaf2] to-[#fbf3e6] animate-pos-enter">
-      {/* ── Top Flagship Header + KPI Cards + Filter Bar ── */}
-      <div className="px-3 sm:px-6 pt-3 sm:pt-5 pb-3 space-y-3 shrink-0">
-        {/* Header Card */}
-        <div className="relative bg-white p-4 sm:p-5 rounded-3xl border border-bk-gold/30 shadow-sm overflow-hidden">
+      {/* ── Top Flagship Unified Row (Live Orders + 4 Enlarged KPI Stats Cards) ── */}
+      <div className="px-3 sm:px-6 pt-3 sm:pt-4 pb-2.5 space-y-2.5 shrink-0">
+        <div className="relative bg-white px-4 py-3 rounded-2xl border border-bk-gold/30 shadow-sm overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-bk-red via-bk-gold to-bk-red" />
 
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-0.5">
-            <div className="flex items-center gap-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3 pt-0.5">
+            {/* Left: Live Orders Brand + Count */}
+            <div className="flex items-center gap-3 shrink-0 pr-1">
               <button
                 type="button"
                 onClick={onToggleSidebar}
-                className="flex md:hidden p-2.5 rounded-xl bg-[#181818] hover:bg-black text-white transition active:scale-95 shadow-sm shrink-0"
+                className="flex md:hidden p-2 rounded-xl bg-[#181818] hover:bg-black text-white transition active:scale-95 shadow-sm shrink-0"
                 title="Toggle Navigation Menu"
               >
                 <Menu size={18} />
               </button>
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-bk-red to-bk-red-dark text-white flex items-center justify-center shadow-[0_6px_16px_rgba(228,33,43,0.28)] shrink-0">
-                <ShoppingBag size={21} />
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-bk-red to-bk-red-dark text-white flex items-center justify-center shadow-[0_5px_14px_rgba(228,33,43,0.28)] shrink-0">
+                <ShoppingBag size={20} />
               </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-xl sm:text-2xl font-black text-bk-charcoal tracking-tight">
-                    Live Orders
-                  </h2>
-                  <span className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+              <div className="min-w-0">
+                <h2 className="text-lg sm:text-xl font-black text-bk-charcoal tracking-tight leading-tight whitespace-nowrap">
+                  Live Orders
+                </h2>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full whitespace-nowrap">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     {filtered.length} Showing
                   </span>
                 </div>
-                <p className="text-xs text-bk-charcoal/60 mt-0.5">
-                  Manage active receipts, inspect split Cash + UPI payments, edit bills, or export reports.
-                </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 self-end sm:self-auto">
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSetPeriod('Today');
-                    setPayment('All');
-                    setQuery('');
-                    setFrom('');
-                    setTo('');
-                  }}
-                  className="flex items-center gap-1 text-xs font-extrabold text-bk-red bg-red-50 hover:bg-bk-red hover:text-white border border-red-200 px-3 py-2 rounded-xl transition active:scale-95"
-                >
-                  <RotateCcw size={13} />
-                  <span>Reset</span>
-                </button>
-              )}
+            {/* Right / Main: 4 Slightly Larger KPI Stat Cards on the Same Row */}
+            <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-2.5 min-w-0">
+              <div className="bg-[#fffcf6] hover:bg-[#fff7e8] px-3.5 py-2.5 rounded-2xl border border-bk-gold/30 border-l-4 border-l-bk-red transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-bold text-gray-400 uppercase tracking-wider truncate">
+                    Filtered Revenue
+                  </p>
+                  <p className="text-base xl:text-lg font-black text-bk-red tabular-nums leading-tight mt-0.5 truncate">
+                    ₹{totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                  <p className="text-[10px] font-semibold text-gray-500 mt-0.5 truncate">
+                    Avg ₹{formatShortAmount(avgBill)} / bill
+                  </p>
+                </div>
+                <div className="w-8 h-8 rounded-xl bg-red-50 text-bk-red border border-red-100 hidden lg:flex items-center justify-center shrink-0">
+                  <ReceiptText size={16} />
+                </div>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => exportOrdersToExcel(filtered)}
-                className="btn-sheen flex items-center justify-center gap-2 bg-gradient-to-r from-[#F4B324] to-[#E09B12] hover:from-[#e0a21c] hover:to-[#cc8b0c] text-bk-charcoal text-xs sm:text-sm font-black px-4 py-2.5 rounded-xl transition shadow-sm hover:-translate-y-0.5 active:scale-95 shrink-0"
-              >
-                <FileSpreadsheet size={16} />
-                <span>Export Excel</span>
-              </button>
+              <div className="bg-[#fffcf6] hover:bg-[#fff7e8] px-3.5 py-2.5 rounded-2xl border border-bk-gold/30 border-l-4 border-l-bk-charcoal transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-bold text-gray-400 uppercase tracking-wider truncate">
+                    Orders &amp; Items
+                  </p>
+                  <p className="text-base xl:text-lg font-black text-bk-charcoal tabular-nums leading-tight mt-0.5 truncate">
+                    {filtered.length} Bills
+                  </p>
+                  <p className="text-[10px] font-semibold text-gray-500 mt-0.5 truncate">
+                    {paymentSummary.totalItems} total dishes sold
+                  </p>
+                </div>
+                <div className="w-8 h-8 rounded-xl bg-amber-50 text-bk-gold-dark border border-amber-100 hidden lg:flex items-center justify-center shrink-0">
+                  <ShoppingBag size={16} />
+                </div>
+              </div>
+
+              <div className="bg-[#fffcf6] hover:bg-[#fff7e8] px-3.5 py-2.5 rounded-2xl border border-bk-gold/30 border-l-4 border-l-emerald-500 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-bold text-gray-400 uppercase tracking-wider truncate">
+                    Cash &amp; UPI Drawer
+                  </p>
+                  <div className="flex items-baseline gap-1.5 leading-tight mt-0.5 truncate">
+                    <span className="text-sm xl:text-base font-black text-emerald-700 tabular-nums">
+                      ₹{formatShortAmount(paymentSummary.cash)}
+                    </span>
+                    <span className="text-gray-300 text-xs">/</span>
+                    <span className="text-sm xl:text-base font-black text-indigo-700 tabular-nums">
+                      ₹{formatShortAmount(paymentSummary.upi)}
+                    </span>
+                  </div>
+                  <p className="text-[10px] font-semibold text-gray-500 mt-0.5 truncate">
+                    Cash vs UPI split
+                  </p>
+                </div>
+                <SplitRing cashPct={cashSharePct} size={36} strokeWidth={3.5} />
+              </div>
+
+              <div className="bg-[#fffcf6] hover:bg-[#fff7e8] px-3.5 py-2.5 rounded-2xl border border-bk-gold/30 border-l-4 border-l-purple-600 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-bold text-gray-400 uppercase tracking-wider truncate">
+                    Split &amp; Edited
+                  </p>
+                  <p className="text-base xl:text-lg font-black text-bk-charcoal tabular-nums leading-tight mt-0.5 truncate">
+                    {paymentSummary.splitCount} Split
+                  </p>
+                  <p className="text-[10px] font-semibold text-gray-500 mt-0.5 truncate">
+                    {editedCount} edited · Card ₹{formatShortAmount(paymentSummary.card)}
+                  </p>
+                </div>
+                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 hidden lg:flex items-center justify-center shrink-0">
+                  <Wallet size={16} />
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* 4 Compact Live Summary Cards */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-          <div className="bg-white px-4 py-3 rounded-2xl border border-bk-gold/25 border-l-4 border-l-bk-red shadow-sm flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                Filtered Revenue
-              </p>
-              <p className="text-lg sm:text-xl font-black text-bk-red tabular-nums mt-0.5 truncate">
-                ₹{totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-              <p className="text-[10.5px] font-semibold text-gray-500">
-                Avg ₹{formatShortAmount(avgBill)} / bill
-              </p>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-red-50 text-bk-red border border-red-100 flex items-center justify-center shrink-0">
-              <ReceiptText size={18} />
-            </div>
-          </div>
-
-          <div className="bg-white px-4 py-3 rounded-2xl border border-bk-gold/25 border-l-4 border-l-bk-charcoal shadow-sm flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                Orders &amp; Items
-              </p>
-              <p className="text-lg sm:text-xl font-black text-bk-charcoal tabular-nums mt-0.5 truncate">
-                {filtered.length} Bills
-              </p>
-              <p className="text-[10.5px] font-semibold text-gray-500">
-                {paymentSummary.totalItems} total dishes sold
-              </p>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-bk-gold-dark border border-amber-100 flex items-center justify-center shrink-0">
-              <ShoppingBag size={18} />
-            </div>
-          </div>
-
-          <div className="bg-white px-4 py-3 rounded-2xl border border-bk-gold/25 border-l-4 border-l-emerald-500 shadow-sm flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                Cash &amp; UPI Drawer
-              </p>
-              <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
-                <span className="text-sm sm:text-base font-black text-emerald-700 tabular-nums">
-                  ₹{formatShortAmount(paymentSummary.cash)}
-                </span>
-                <span className="text-gray-300 text-xs">/</span>
-                <span className="text-sm sm:text-base font-black text-indigo-700 tabular-nums">
-                  ₹{formatShortAmount(paymentSummary.upi)}
-                </span>
-              </div>
-              <p className="text-[10.5px] font-semibold text-gray-500 truncate">
-                Cash vs UPI collection
-              </p>
-            </div>
-            <SplitRing cashPct={cashSharePct} />
-          </div>
-
-          <div className="bg-white px-4 py-3 rounded-2xl border border-bk-gold/25 border-l-4 border-l-purple-600 shadow-sm flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                Split &amp; Edited
-              </p>
-              <p className="text-lg sm:text-xl font-black text-bk-charcoal tabular-nums mt-0.5 truncate">
-                {paymentSummary.splitCount} Split
-              </p>
-              <p className="text-[10.5px] font-semibold text-gray-500">
-                {editedCount} edited · Card ₹{formatShortAmount(paymentSummary.card)}
-              </p>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center shrink-0">
-              <Wallet size={18} />
-            </div>
-          </div>
-        </div>
-
-        {/* Filter Controls Toolbar */}
-        <div className="bg-white p-3 rounded-2xl border border-bk-gold/30 shadow-sm flex flex-col xl:flex-row flex-wrap gap-2.5 items-stretch xl:items-center">
+        {/* Filter Controls Toolbar + Reset & Export Excel */}
+        <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-bk-gold/30 shadow-sm flex flex-wrap xl:flex-nowrap gap-2 items-center">
           {/* Search Input */}
-          <div className="relative flex items-center bg-[#fffaf2] focus-within:bg-white border border-bk-gold/40 focus-within:border-bk-red rounded-xl px-3 py-1.5 flex-1 min-w-[200px] transition">
+          <div className="relative flex items-center bg-[#fffaf2] focus-within:bg-white border border-bk-gold/40 focus-within:border-bk-red rounded-xl px-3 py-1.5 flex-1 min-w-[175px] transition">
             <Search size={15} className="text-bk-charcoal/45 shrink-0 mr-2" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search invoice #, item, customer name or phone…"
-              className="bg-transparent text-xs sm:text-sm flex-1 outline-none font-semibold text-bk-charcoal placeholder:text-gray-400"
+              className="bg-transparent text-xs flex-1 outline-none font-semibold text-bk-charcoal placeholder:text-gray-400"
             />
             {query && (
               <button
@@ -446,8 +469,8 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
             ))}
           </select>
 
-          {/* Custom Date Range */}
-          <div className="flex items-center gap-1.5">
+          {/* Custom Date Range + Reset & Export Actions */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <input
               type="date"
               value={from}
@@ -455,7 +478,7 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
                 setFrom(e.target.value);
                 setPeriod('Custom');
               }}
-              className="text-xs font-bold border border-bk-gold/40 rounded-xl px-2.5 py-1.5 bg-[#fffaf2] outline-none focus:border-bk-red text-bk-charcoal"
+              className="text-xs font-bold border border-bk-gold/40 rounded-xl px-2 py-1.5 bg-[#fffaf2] outline-none focus:border-bk-red text-bk-charcoal"
             />
             <span className="text-bk-charcoal/45 text-xs font-bold">to</span>
             <input
@@ -465,9 +488,149 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
                 setTo(e.target.value);
                 setPeriod('Custom');
               }}
-              className="text-xs font-bold border border-bk-gold/40 rounded-xl px-2.5 py-1.5 bg-[#fffaf2] outline-none focus:border-bk-red text-bk-charcoal"
+              className="text-xs font-bold border border-bk-gold/40 rounded-xl px-2 py-1.5 bg-[#fffaf2] outline-none focus:border-bk-red text-bk-charcoal"
             />
           </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleSetPeriod('Today');
+                  setPayment('All');
+                  setPlatformFilter('All');
+                  setQuery('');
+                  setFrom('');
+                  setTo('');
+                }}
+                title="Reset all filters"
+                className="flex items-center gap-1 text-xs font-extrabold text-bk-red bg-red-50 hover:bg-bk-red hover:text-white border border-red-200 px-3 py-1.5 rounded-xl transition active:scale-95 cursor-pointer"
+              >
+                <RotateCcw size={13} />
+                <span>Reset</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setExportAnimState('downloading');
+                exportOrdersToExcel(filtered);
+              }}
+              title={
+                exportAnimState === 'downloading'
+                  ? 'Exporting Excel...'
+                  : exportAnimState === 'done'
+                  ? 'Excel Downloaded!'
+                  : 'Export Excel'
+              }
+              aria-label="Export Excel"
+              className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-300 active:scale-90 shrink-0 cursor-pointer ${
+                exportAnimState === 'done'
+                  ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-[0_6px_16px_rgba(16,185,129,0.36)] scale-105'
+                  : exportAnimState === 'downloading'
+                  ? 'bg-gradient-to-br from-[#F4B324] to-[#E09B12] text-bk-charcoal shadow-[0_0_0_4px_rgba(244,179,36,0.28)] scale-95'
+                  : 'btn-sheen bg-gradient-to-br from-[#F4B324] to-[#E09B12] hover:from-[#e0a21c] hover:to-[#cc8b0c] text-bk-charcoal shadow-sm hover:-translate-y-0.5'
+              }`}
+            >
+              {exportAnimState === 'downloading' && (
+                <span className="absolute inset-0 rounded-xl bg-amber-400/50 animate-ping pointer-events-none" />
+              )}
+              {exportAnimState === 'downloading' ? (
+                <ArrowDownToLine size={17} strokeWidth={2.5} className="animate-download-drop relative z-10" />
+              ) : exportAnimState === 'done' ? (
+                <Check size={17} strokeWidth={3} className="animate-pop-badge relative z-10" />
+              ) : (
+                <FileSpreadsheet size={17} strokeWidth={2.2} className="relative z-10" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Service App / Delivery Platform Filter Bar */}
+        <div className="bg-white px-3 py-2 rounded-2xl border border-bk-gold/30 shadow-sm flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <span className="text-[10px] font-black uppercase tracking-widest text-bk-charcoal/50 shrink-0 pr-1">
+            Service Apps
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setPlatformFilter('All')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border transition-all duration-200 active:scale-95 hover:-translate-y-0.5 shrink-0 cursor-pointer ${
+              platformFilter === 'All'
+                ? 'bg-bk-charcoal text-white border-bk-charcoal shadow-sm animate-platform-select'
+                : 'bg-[#fffaf2] text-bk-charcoal/75 border-bk-gold/35 hover:bg-white hover:text-bk-charcoal'
+            }`}
+          >
+            <span>All Channels</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-black tabular-nums ${
+                platformFilter === 'All'
+                  ? 'bg-bk-gold text-bk-charcoal'
+                  : 'bg-white text-bk-charcoal/70 border border-bk-gold/30'
+              }`}
+            >
+              {platformCounts.All}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPlatformFilter('Direct')}
+            className={`px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border transition-all duration-200 active:scale-95 hover:-translate-y-0.5 shrink-0 cursor-pointer ${
+              platformFilter === 'Direct'
+                ? 'bg-gradient-to-r from-[#2A1B1B] to-[#4a2b2b] text-white border-bk-charcoal shadow-sm animate-platform-select'
+                : 'bg-[#fffaf2] text-bk-charcoal/75 border-bk-gold/35 hover:bg-white hover:text-bk-charcoal'
+            }`}
+          >
+            <PlatformLogo platform="Direct" size={18} />
+            <span>Direct</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-black tabular-nums ${
+                platformFilter === 'Direct'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-white text-bk-charcoal/70 border border-bk-gold/30'
+              }`}
+            >
+              {platformCounts.Direct}
+            </span>
+          </button>
+
+          {ORDER_PLATFORMS.map((p) => {
+            const active = platformFilter === p.id;
+            const count = platformCounts[p.id] || 0;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPlatformFilter(active ? 'All' : p.id)}
+                className={`group px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border transition-all duration-200 active:scale-95 hover:-translate-y-0.5 shrink-0 cursor-pointer ${
+                  active
+                    ? `${p.filterActiveClass} animate-platform-select btn-sheen`
+                    : `${p.inactiveCardClass} ${count === 0 ? 'opacity-70 hover:opacity-100' : ''}`
+                }`}
+              >
+                <PlatformLogo
+                  platform={p.id}
+                  size={19}
+                  className={`transition-transform duration-200 ${
+                    active ? 'scale-105' : 'group-hover:scale-110'
+                  }`}
+                />
+                <span>{p.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-black tabular-nums ${
+                    active
+                      ? 'bg-white/25 text-white'
+                      : 'bg-white text-bk-charcoal/75 border border-black/10'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -484,12 +647,16 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-3xl border border-bk-gold/30 overflow-hidden shadow-sm flex-1 flex flex-col min-h-0">
+          <div
+            key={platformFilter}
+            className="bg-white rounded-3xl border border-bk-gold/30 overflow-hidden shadow-sm flex-1 flex flex-col min-h-0 animate-fadeSlideUp"
+          >
             <div className="overflow-x-auto overflow-y-auto flex-1">
-              <table className="w-full text-xs sm:text-sm min-w-[780px] relative border-separate border-spacing-0">
+              <table className="w-full text-xs sm:text-sm min-w-[880px] relative border-separate border-spacing-0">
                 <thead className="sticky top-0 z-20">
                   <tr className="bg-gradient-to-r from-[#fff8ec] via-[#fdf4e4] to-[#fff8ec] text-bk-charcoal/70 text-[10.5px] uppercase tracking-wider font-extrabold">
                     <th className="text-left px-4 py-3.5 border-b border-bk-gold/30">Invoice</th>
+                    <th className="text-left px-4 py-3.5 border-b border-bk-gold/30">Service App</th>
                     <th className="text-left px-4 py-3.5 border-b border-bk-gold/30">Date &amp; Time</th>
                     <th className="text-left px-4 py-3.5 border-b border-bk-gold/30">Customer</th>
                     <th className="text-left px-4 py-3.5 border-b border-bk-gold/30">Contact No</th>
@@ -504,12 +671,15 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
                     const isJustUpdated = recentlyUpdatedInvoice === o.invoiceNo;
                     const isLongName = o.customerName && o.customerName.trim().length > 14;
                     const dt = formatDateTime(o.date);
+                    const platformCfg = getPlatformConfig(o.platform);
 
                     return (
                       <tr
                         key={o.invoiceNo}
                         onClick={() => onView(o)}
                         className={`cursor-pointer transition-colors duration-200 border-b border-gray-100 hover:bg-[#fffaf2] ${
+                          platformCfg ? platformCfg.rowAccentClass : ''
+                        } ${
                           isJustUpdated
                             ? 'bg-emerald-50/90 ring-2 ring-inset ring-emerald-400 font-bold'
                             : idx % 2 === 1
@@ -531,6 +701,10 @@ export default function RecentOrders({ onView, onToggleSidebar, onEditOrder }) {
                               </span>
                             )}
                           </div>
+                        </td>
+
+                        <td className="px-4 py-3 whitespace-nowrap border-b border-gray-100">
+                          <PlatformBadge platform={o.platform} size="sm" showDirect={true} />
                         </td>
 
                         <td className="px-4 py-3 whitespace-nowrap border-b border-gray-100">

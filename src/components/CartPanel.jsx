@@ -6,6 +6,11 @@ import {
 } from 'lucide-react';
 import { useBilling } from '../context/BillingContext';
 import {
+  PlatformLogo,
+  PlatformBadge,
+} from './OrderPlatformBadge';
+import { ORDER_PLATFORMS } from '../utils/orderPlatformUtils';
+import {
   PAYMENT_MODES,
   SPLIT_PAYMENT_MODE,
   roundCurrency,
@@ -29,6 +34,8 @@ export default function CartPanel({ onGenerateInvoice }) {
     setCustomerName,
     customerPhone,
     setCustomerPhone,
+    orderPlatform,
+    setOrderPlatform,
     paymentMode,
     setPaymentMode,
     splitDraft,
@@ -322,9 +329,16 @@ export default function CartPanel({ onGenerateInvoice }) {
     const paymentSplit = isSplitMode
       ? { cash: roundCurrency(parsedCash), upi: roundCurrency(parsedUpi) }
       : null;
-    onGenerateInvoice({ paymentMode, paymentSplit, customerName, customerPhone });
+    onGenerateInvoice({
+      paymentMode,
+      paymentSplit,
+      customerName,
+      customerPhone,
+      platform: orderPlatform,
+    });
     setCustomerName('');
     setCustomerPhone('');
+    setOrderPlatform('');
     resetPaymentDraft();
     setSplitWarning('');
     setShowCheckoutDetails(true);
@@ -370,10 +384,17 @@ export default function CartPanel({ onGenerateInvoice }) {
                   {cartCount}
                 </span>
               </div>
-              <p className="text-[11px] font-semibold text-bk-charcoal/50 leading-none mt-0.5">
-                {cart.length === 0
-                  ? 'Ready to add menu items'
-                  : `${cart.length} line item${cart.length !== 1 ? 's' : ''} · ₹${cartTotal}`}
+              <p className="text-[11px] font-semibold text-bk-charcoal/50 leading-none mt-0.5 flex items-center gap-1.5 flex-wrap">
+                <span>
+                  {cart.length === 0
+                    ? 'Ready to add menu items'
+                    : `${cart.length} line item${cart.length !== 1 ? 's' : ''} · ₹${cartTotal}`}
+                </span>
+                {orderPlatform && cart.length > 0 && (
+                  <span className="inline-flex items-center gap-1 font-extrabold text-bk-red">
+                    · {orderPlatform}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -606,6 +627,78 @@ export default function CartPanel({ onGenerateInvoice }) {
 
             {showCheckoutDetails ? (
               <div className="space-y-2.5">
+                {/* Service App / Delivery Platform Selector */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-bk-charcoal/55">
+                      Service App / Channel
+                    </span>
+                    {orderPlatform ? (
+                      <button
+                        type="button"
+                        onClick={() => setOrderPlatform('')}
+                        className="text-[10.5px] font-bold text-bk-red/80 hover:text-bk-red flex items-center gap-0.5 transition cursor-pointer"
+                        title="Reset to direct walk-in bill"
+                      >
+                        <X size={11} />
+                        <span>Direct Bill</span>
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold text-bk-charcoal/45 bg-[#fffaf2] border border-bk-gold/30 px-2 py-0.5 rounded-full">
+                        Walk-in / Direct
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {ORDER_PLATFORMS.map((platform) => {
+                      const isSelected = orderPlatform === platform.id;
+                      return (
+                        <button
+                          key={platform.id}
+                          type="button"
+                          onClick={() =>
+                            setOrderPlatform(isSelected ? '' : platform.id)
+                          }
+                          aria-pressed={isSelected}
+                          title={
+                            isSelected
+                              ? `${platform.label} selected (tap to clear)`
+                              : `Tag bill as ${platform.label}`
+                          }
+                          className={`group relative rounded-xl border py-1.5 px-1 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer active:scale-95 hover:-translate-y-0.5 ${
+                            isSelected
+                              ? `${platform.activeCardClass} animate-platform-select btn-sheen`
+                              : platform.inactiveCardClass
+                          }`}
+                        >
+                          {isSelected && (
+                            <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-white text-bk-charcoal flex items-center justify-center shadow-xs animate-pop-badge">
+                              <Check size={9} strokeWidth={3.2} />
+                            </span>
+                          )}
+                          <PlatformLogo
+                            platform={platform.id}
+                            size={22}
+                            className={`transition-transform duration-200 ${
+                              isSelected
+                                ? 'scale-105 drop-shadow-sm'
+                                : 'group-hover:scale-110'
+                            }`}
+                          />
+                          <span
+                            className={`text-[10px] leading-tight tracking-tight truncate max-w-full ${
+                              isSelected ? 'font-black text-white' : 'font-extrabold'
+                            }`}
+                          >
+                            {platform.shortLabel}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Customer Details Section (Compact 2-Column with Icons & Autocomplete) */}
                 <div className="space-y-1.5 relative z-[60]" ref={containerRef}>
                   <div className="flex items-center justify-between">
@@ -998,7 +1091,8 @@ export default function CartPanel({ onGenerateInvoice }) {
                 className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#fffaf2] hover:bg-[#fff4df] border border-bk-gold/40 transition text-left animate-fadeSlideUp cursor-pointer"
                 title="Click to expand customer & payment options"
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  <PlatformBadge platform={orderPlatform} size="sm" showDirect={false} />
                   <span className="text-xs font-extrabold text-bk-charcoal truncate">
                     {customerName || customerPhone || 'Walk-in'}
                   </span>

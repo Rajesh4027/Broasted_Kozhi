@@ -1,13 +1,16 @@
 import * as XLSX from 'xlsx';
 import { getOrderPaymentAmounts } from './paymentUtils';
+import { normalizeOrderPlatform } from './orderPlatformUtils';
 
 export function exportOrdersToExcel(orders, filename = 'BK_Orders.xlsx') {
   const rows = [];
   orders.forEach((order) => {
     const { cash, upi, card } = getOrderPaymentAmounts(order);
+    const channel = normalizeOrderPlatform(order.platform);
     order.items.forEach((item, idx) => {
       rows.push({
         'Invoice No': idx === 0 ? order.invoiceNo : '',
+        'Service App': idx === 0 ? channel : '',
         Date: idx === 0 ? new Date(order.date).toLocaleString() : '',
         Customer: idx === 0 ? order.customerName || '-' : '',
         'Customer Phone': idx === 0 ? order.customerPhone || '-' : '',
@@ -27,7 +30,7 @@ export function exportOrdersToExcel(orders, filename = 'BK_Orders.xlsx') {
 
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
-    { wch: 10 }, { wch: 20 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
+    { wch: 10 }, { wch: 12 }, { wch: 20 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
     { wch: 11 }, { wch: 11 }, { wch: 11 },
     { wch: 30 }, { wch: 12 }, { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 12 },
   ];
