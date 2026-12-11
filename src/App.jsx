@@ -10,7 +10,7 @@ import StaffManagementPage from './components/StaffManagement/StaffManagementPag
 import SettingsPage from './components/Settings/SettingsPage';
 import LoginPage from './components/LoginPage';
 import DashboardPage from './Dashboard/DashboardPage';
-import UpdateNotification from './components/UpdateNotification';
+import { ZoomToastHud } from './components/ZoomControl';
 import { BillingProvider, useBilling } from './context/BillingContext';
 import { CATEGORIES } from './data/menuData';
 
@@ -56,13 +56,14 @@ function AppShell({ onLogout }) {
           setActiveView={setActiveView}
           activeCategory={activeCategory}
           setActiveCategory={setActiveCategory}
+          onLogout={onLogout}
         />
 
         {activeView === 'dashboard' && (
           <DashboardPage
             onViewOrder={setInvoiceOrder}
             onToggleSidebar={handleToggleSidebar}
-            collapsed={collapsed}
+            onNavigateOrders={() => setActiveView('orders')}
           />
         )}
 
@@ -71,7 +72,6 @@ function AppShell({ onLogout }) {
             <ItemsGrid
               activeCategory={activeCategory}
               setActiveCategory={setActiveCategory}
-              onLogout={onLogout}
               onToggleSidebar={handleToggleSidebar}
               collapsed={collapsed}
               onViewOrder={setInvoiceOrder}
@@ -134,13 +134,14 @@ export default function App() {
     setAuthed(false);
   };
 
-  if (!authed) {
-    return <LoginPage onLogin={() => setAuthed(true)} />;
-  }
-
   return (
     <BillingProvider>
-      <AppShell onLogout={handleLogout} />
+      {authed ? (
+        <AppShell onLogout={handleLogout} />
+      ) : (
+        <LoginPage onLogin={() => setAuthed(true)} />
+      )}
+      <ZoomToastHud />
     </BillingProvider>
   );
 }

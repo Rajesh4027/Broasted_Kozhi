@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import logo2 from '../assets/Logo/Logo_2.png';
+import { isSplitPaymentOrder, getOrderPaymentAmounts } from './paymentUtils';
 
 /**
  * Generate a PDF that looks exactly like the Invoice Preview modal.
@@ -23,60 +24,62 @@ export async function generateInvoicePdf(order, storeSettings = {}) {
   const dateObj = new Date(order.date);
   const dateStr = dateObj.toLocaleDateString('en-GB');
   const timeStr = dateObj.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const isSplit = isSplitPaymentOrder(order);
+  const splitAmounts = isSplit ? getOrderPaymentAmounts(order) : null;
 
   // Build items rows
   const itemRows = order.items.map((it, idx) => `
-    <tr data-row-idx="${idx}" style="border-bottom: 1px dashed rgba(42,27,27,0.15);">
-      <td style="padding: 6px 4px 6px 0; font-size: 12px; color: #2A1B1B; word-break: break-word;">${it.name}${it.variant ? ` (${it.variant})` : ''}</td>
-      <td style="padding: 6px 0; font-size: 12px; text-align: center; color: #2A1B1B; white-space: nowrap;">${it.qty}</td>
-      <td style="padding: 6px 8px; font-size: 12px; text-align: right; color: #2A1B1B; white-space: nowrap;">${it.unitPrice.toFixed(2)}</td>
-      <td style="padding: 6px 0; font-size: 12px; text-align: right; font-weight: 700; color: #2A1B1B; white-space: nowrap;">${(it.unitPrice * it.qty).toFixed(2)}</td>
+    <tr data-row-idx="${idx}" style="border-bottom: 1px dashed rgba(0,0,0,0.45); font-weight: 600;">
+      <td style="padding: 6px 4px 6px 0; font-size: 12px; color: #000000; word-break: break-word;">${it.name}${it.variant ? ` (${it.variant})` : ''}</td>
+      <td style="padding: 6px 0; font-size: 12px; text-align: center; color: #000000; white-space: nowrap;">${it.qty}</td>
+      <td style="padding: 6px 8px; font-size: 12px; text-align: right; color: #000000; white-space: nowrap;">${it.unitPrice.toFixed(2)}</td>
+      <td style="padding: 6px 0; font-size: 12px; text-align: right; font-weight: 800; color: #000000; white-space: nowrap;">${(it.unitPrice * it.qty).toFixed(2)}</td>
     </tr>
   `).join('');
 
   // Build the full invoice HTML — exact matching layout
   const html = `
-    <div id="pdf-invoice-card" style="width: 440px; padding: 28px; background: #ffffff; font-family: 'Plus Jakarta Sans', 'Inter', Arial, sans-serif; color: #2A1B1B; box-sizing: border-box; margin: 0 auto;">
+    <div id="pdf-invoice-card" style="width: 440px; padding: 28px; background: #ffffff; font-family: 'Plus Jakarta Sans', 'Inter', Arial, sans-serif; color: #000000; box-sizing: border-box; margin: 0 auto;">
       <!-- Logo centered -->
       <div style="text-align: center; width: 100%; margin-bottom: 12px;">
         <img src="${logo2}" alt="${storeName}" style="height: 48px; width: auto; display: inline-block; margin: 0 auto;" crossorigin="anonymous" />
       </div>
 
       <!-- Address -->
-      ${addressLines.map(line => `<p style="font-size: 11px; line-height: 1.5; color: rgba(42,27,27,0.8); text-align: center; margin: 0; padding: 0;">${line}</p>`).join('')}
-      ${phone ? `<p style="font-size: 11px; line-height: 1.5; color: rgba(42,27,27,0.9); font-weight: 700; margin: 4px 0 0 0; text-align: center;">Phone: ${phone}</p>` : ''}
+      ${addressLines.map(line => `<p style="font-size: 11px; line-height: 1.5; font-weight: 600; color: #000000; text-align: center; margin: 0; padding: 0;">${line}</p>`).join('')}
+      ${phone ? `<p style="font-size: 11px; line-height: 1.5; color: #000000; font-weight: 800; margin: 4px 0 0 0; text-align: center;">Phone: ${phone}</p>` : ''}
 
       <!-- Divider -->
-      <div style="border-top: 1px dashed rgba(42,27,27,0.3); margin: 10px 0;"></div>
+      <div style="border-top: 1px dashed rgba(0,0,0,0.75); margin: 10px 0;"></div>
 
       <!-- Bill Title -->
-      <p style="text-align: center; font-weight: 700; font-size: 14px; margin: 0 0 6px 0; color: #2A1B1B;">${billTitle}</p>
+      <p style="text-align: center; font-weight: 800; font-size: 14px; margin: 0 0 6px 0; color: #000000;">${billTitle}</p>
 
       <!-- Meta Info -->
-      <div style="display: flex; justify-content: space-between; font-size: 12px; color: rgba(42,27,27,0.7); margin-bottom: 6px;">
+      <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: #000000; margin-bottom: 6px;">
         <div>
-          <div style="font-weight: 800; color: #2A1B1B;">${order.paymentMode}</div>
-          ${order.customerName ? `<div style="font-weight: 600; color: rgba(42,27,27,0.9);">Customer: ${order.customerName}</div>` : ''}
-          ${order.customerPhone ? `<div style="font-weight: 500; color: rgba(42,27,27,0.75);">Phone: ${order.customerPhone}</div>` : ''}
+          <div style="font-weight: 800; color: #000000;">${order.paymentMode}</div>
+          ${order.customerName ? `<div style="font-weight: 700; color: #000000;">Customer: ${order.customerName}</div>` : ''}
+          ${order.customerPhone ? `<div style="font-weight: 600; color: #000000;">Phone: ${order.customerPhone}</div>` : ''}
         </div>
-        <div style="text-align: right;">
+        <div style="text-align: right; color: #000000;">
           <div>Date: ${dateStr}</div>
           <div>Time: ${timeStr}</div>
-          <div>Invoice no: #${order.invoiceNo}</div>
+          <div style="font-weight: 700;">Invoice no: #${order.invoiceNo}</div>
         </div>
       </div>
 
       <!-- Divider -->
-      <div style="border-top: 1px dashed rgba(42,27,27,0.3); margin: 8px 0;"></div>
+      <div style="border-top: 1px dashed rgba(0,0,0,0.75); margin: 8px 0;"></div>
 
       <!-- Items Table -->
       <table style="width: 100%; border-collapse: collapse;">
         <thead>
-          <tr style="border-bottom: 1px solid rgba(42,27,27,0.3);">
-            <th style="padding: 5px 0; font-size: 12px; font-weight: 700; text-align: left;">Item</th>
-            <th style="padding: 5px 0; font-size: 12px; font-weight: 700; text-align: center;">Qty</th>
-            <th style="padding: 5px 8px; font-size: 12px; font-weight: 700; text-align: right;">Price</th>
-            <th style="padding: 5px 0; font-size: 12px; font-weight: 700; text-align: right;">Amount</th>
+          <tr style="border-bottom: 2px solid #000000;">
+            <th style="padding: 5px 0; font-size: 12px; font-weight: 800; text-align: left; color: #000000;">Item</th>
+            <th style="padding: 5px 0; font-size: 12px; font-weight: 800; text-align: center; color: #000000;">Qty</th>
+            <th style="padding: 5px 8px; font-size: 12px; font-weight: 800; text-align: right; color: #000000;">Price</th>
+            <th style="padding: 5px 0; font-size: 12px; font-weight: 800; text-align: right; color: #000000;">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -85,26 +88,38 @@ export async function generateInvoicePdf(order, storeSettings = {}) {
       </table>
 
       <!-- Divider -->
-      <div style="border-top: 1px dashed rgba(42,27,27,0.3); margin: 10px 0;"></div>
+      <div style="border-top: 1px dashed rgba(0,0,0,0.75); margin: 10px 0;"></div>
+
+      ${isSplit ? `
+      <div style="border-bottom: 1px dashed rgba(0,0,0,0.5); margin-bottom: 6px; padding-bottom: 6px; font-size: 11px; color: #000000;">
+        <div style="display: flex; justify-content: space-between; font-weight: 700;">
+          <span>Cash Paid</span>
+          <span>${curr}${splitAmounts.cash.toFixed(2)}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-weight: 700; margin-top: 2px;">
+          <span>UPI Paid</span>
+          <span>${curr}${splitAmounts.upi.toFixed(2)}</span>
+        </div>
+      </div>` : ''}
 
       <!-- Subtotal -->
-      <div style="display: flex; justify-content: space-between; font-size: 12px;">
+      <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #000000;">
         <span>Subtotal</span>
         <span>${curr}${order.subtotal.toFixed(2)}</span>
       </div>
 
       <!-- Total -->
-      <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; color: #E4212B; margin-top: 6px;">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; font-weight: 900; color: #000000; margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(0,0,0,0.75);">
         <span>Total</span>
         <span>${curr}${order.total.toFixed(2)}</span>
       </div>
 
       <!-- Divider -->
-      <div style="border-top: 1px dashed rgba(42,27,27,0.3); margin: 14px 0;"></div>
+      <div style="border-top: 1px dashed rgba(0,0,0,0.75); margin: 14px 0;"></div>
 
       <!-- Footer -->
-      <p style="text-align: center; font-size: 11px; font-weight: 700; margin: 0;">Terms &amp; Conditions</p>
-      <p style="text-align: center; font-size: 11px; color: rgba(42,27,27,0.7); margin: 4px 0 0 0;">${footer}</p>
+      <p style="text-align: center; font-size: 11px; font-weight: 800; margin: 0; color: #000000;">Terms &amp; Conditions</p>
+      <p style="text-align: center; font-size: 11px; font-weight: 600; color: #000000; margin: 4px 0 0 0;">${footer}</p>
     </div>
   `;
 

@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
-import { Sparkles, Download, RefreshCw, X, CheckCircle2, ArrowRight, ShieldCheck, Zap, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { Sparkles, Download, RefreshCw, X, CheckCircle2, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react';
 
 export default function UpdateNotification() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -14,7 +15,18 @@ export default function UpdateNotification() {
   const [errorMessage, setErrorMessage] = useState('');
 
   const dropdownRef = useRef(null);
-  const [installedVersion, setInstalledVersion] = useState('2.0.0');
+  const popoverRef = useRef(null);
+  const [popoverPos, setPopoverPos] = useState({ top: 64, right: 16 });
+  const [installedVersion, setInstalledVersion] = useState('2.1.0');
+
+  const updatePopoverPosition = useCallback(() => {
+    if (!dropdownRef.current) return;
+    const rect = dropdownRef.current.getBoundingClientRect();
+    setPopoverPos({
+      top: rect.bottom + 8,
+      right: Math.max(12, window.innerWidth - rect.right),
+    });
+  }, []);
 
   useEffect(() => {
     if (window.electronAPI?.getAppVersion) {
@@ -81,16 +93,28 @@ export default function UpdateNotification() {
     };
   }, []);
 
-  // Close dropdown on outside click
+  // Close dropdown on outside click & keep position synced
   useEffect(() => {
+    if (!isDropdownOpen) return;
+    updatePopoverPosition();
+
     const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+      const inTrigger = dropdownRef.current?.contains(e.target);
+      const inPopover = popoverRef.current?.contains(e.target);
+      if (!inTrigger && !inPopover) {
         setIsDropdownOpen(false);
       }
     };
+
+    window.addEventListener('resize', updatePopoverPosition);
+    window.addEventListener('scroll', updatePopoverPosition, true);
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    return () => {
+      window.removeEventListener('resize', updatePopoverPosition);
+      window.removeEventListener('scroll', updatePopoverPosition, true);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isDropdownOpen, updatePopoverPosition]);
 
   const handleStartUpdate = () => {
     setIsDownloading(true);
@@ -129,7 +153,11 @@ export default function UpdateNotification() {
     <div className="relative inline-block" ref={dropdownRef}>
       {/* ── Header Icon Button (Placed Left of AI Voice) ── */}
       <button
-        onClick={() => setIsDropdownOpen((v) => !v)}
+        type="button"
+        onClick={() => {
+          updatePopoverPosition();
+          setIsDropdownOpen((v) => !v);
+        }}
         title="Software Updates & Release Notes"
         className={`flex items-center gap-1.5 px-3 py-2 rounded-[10px] text-xs font-extrabold shadow-sm transition-all duration-300 active:scale-95 border ${isReadyToRestart
             ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-400 animate-bounce'
@@ -167,9 +195,14 @@ export default function UpdateNotification() {
         </span>
       </button>
 
-      {/* ── Dropdown Popover ── */}
-      {isDropdownOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-3xl p-4 shadow-2xl border border-bk-gold/30 z-50 animate-fadeSlideUp font-sans text-bk-charcoal">
+      {/* ── Dropdown Popover (Portaled above cards & categories, anchored below button) ── */}
+      {isDropdownOpen &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={{ top: `${popoverPos.top}px`, right: `${popoverPos.right}px` }}
+            className="fixed w-80 sm:w-96 bg-white rounded-3xl p-4 shadow-[0_20px_50px_rgba(42,27,27,0.22)] border border-bk-gold/40 z-[9999] animate-fadeSlideUp font-sans text-bk-charcoal"
+          >
           {/* Popover Header */}
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <div className="flex items-center gap-2">
@@ -284,8 +317,14 @@ export default function UpdateNotification() {
               </button>
             )}
           </div>
-        </div>
-      )}
+
+          <div className="pt-2 border-t border-gray-100 text-center text-[10px] font-bold text-gray-400">
+            &copy; {new Date().getFullYear()} Lucidargo · Developed by{' '}
+            <span className="text-bk-red">Lucidargo</span>
+          </div>
+        </div>,
+          document.body
+        )}
     </div>
   );
 }

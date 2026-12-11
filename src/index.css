@@ -227,6 +227,339 @@ textarea {
   animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Dashboard interactive chart & metric animations */
+@keyframes chartDrawLine {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-chart-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: chartDrawLine 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes chartAreaRise {
+  from {
+    opacity: 0;
+    transform: scaleY(0.12);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.animate-chart-area {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: chartAreaRise 1.05s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+@keyframes circleRingDraw {
+  from {
+    stroke-dashoffset: var(--ring-circ, 113);
+  }
+  to {
+    stroke-dashoffset: var(--ring-offset, 0);
+  }
+}
+
+.animate-circle-ring {
+  animation: circleRingDraw 1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes chartBarGrow {
+  from {
+    transform: scaleY(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-chart-bar {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: chartBarGrow 0.65s cubic-bezier(0.34, 1.36, 0.64, 1) both;
+}
+
+@keyframes chartPointPop {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-chart-point {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chartPointPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* POS Billing page entrance, staggered card reveal & interactive button sheen */
+@keyframes posEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-pos-enter {
+  animation: posEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-reveal {
+  animation: cardReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes popBadge {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-pop-badge {
+  animation: popBadge 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  transform: translateX(-160%) skewX(-22deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  transform: translateX(260%) skewX(-22deg);
+}
+
+/* Login Page Choreography & Floating Illustration Animations */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(2deg);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.2s ease-in-out infinite;
+}
+
+@keyframes floatReverse {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(8px) rotate(-2deg);
+  }
+}
+
+.animate-float-reverse {
+  animation: floatReverse 4.8s ease-in-out infinite;
+}
+
+@keyframes twinkleStar {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2) rotate(20deg);
+  }
+}
+
+.animate-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkleStar 2.8s ease-in-out infinite;
+}
+
+@keyframes swayLeaf {
+  0%, 100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+.animate-sway {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: swayLeaf 5s ease-in-out infinite;
+}
+
+@keyframes loginSlideRight {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-login-left {
+  animation: loginSlideRight 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes loginHeroRise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-login-hero {
+  animation: loginHeroRise 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+@keyframes rightCurtainSlide {
+  0% {
+    opacity: 0;
+    transform: translateX(130px);
+  }
+  10% {
+    opacity: 1;
+    transform: translateX(130px);
+  }
+  67% {
+    opacity: 1;
+    transform: translateX(130px);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-right-curtain {
+  animation: rightCurtainSlide 3s ease-out both;
+}
+
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+
+.animate-shake {
+  animation: shakeX 0.4s ease-in-out;
+}
+
+/* Smooth voice equalizer bar & halo animations (Logo crimson & gold palette) */
+@keyframes voiceWave {
+  0%, 100% {
+    transform: scaleY(0.32);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-voice-wave {
+  transform-origin: center;
+  animation: voiceWave 0.95s ease-in-out infinite;
+}
+
+@keyframes voiceOrbPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.animate-voice-orb {
+  animation: voiceOrbPulse 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Full-bleed viewport scaling when CSS zoom is active in browser mode */
+html[data-css-zoom="true"] {
+  zoom: var(--bk-zoom, 1);
+}
+
+html[data-css-zoom="true"] .h-screen {
+  height: calc(100dvh / var(--bk-zoom, 1)) !important;
+}
+
+html[data-css-zoom="true"] .w-screen {
+  width: calc(100vw / var(--bk-zoom, 1)) !important;
+}
+
+html[data-css-zoom="true"] .min-h-screen {
+  min-height: calc(100dvh / var(--bk-zoom, 1)) !important;
+}
+
 /* ---------- Print isolation for 80mm (3-inch roll) Thermal Receipt Printer ---------- */
 @media print {
 
@@ -237,7 +570,9 @@ textarea {
 
   /* Force pure white background and exact 80mm roll width with 0 offset */
   html,
+  html[data-css-zoom="true"],
   body {
+    zoom: 1 !important;
     width: 80mm !important;
     min-width: 80mm !important;
     max-width: 80mm !important;
@@ -357,12 +692,21 @@ textarea {
     filter: grayscale(100%) contrast(200%) !important;
   }
 
-  /* Compact, crisp fonts for printed receipt */
+  /* Compact, crisp dark fonts for printed receipt */
   #invoice-print-area p,
   #invoice-print-area span,
   #invoice-print-area div {
     font-size: 10px !important;
+    font-weight: 600 !important;
     line-height: 1.25 !important;
+    color: #000000 !important;
+  }
+
+  #invoice-print-area .font-bold,
+  #invoice-print-area .font-extrabold,
+  #invoice-print-area .font-black,
+  #invoice-print-area th {
+    font-weight: 800 !important;
     color: #000000 !important;
   }
 
@@ -374,6 +718,13 @@ textarea {
 
   #invoice-print-area .text-base.font-extrabold {
     font-size: 13px !important;
+    color: #000000 !important;
+  }
+
+  #invoice-print-area .invoice-total-row,
+  #invoice-print-area .invoice-total-row span {
+    font-size: 13px !important;
+    font-weight: 900 !important;
     color: #000000 !important;
   }
 

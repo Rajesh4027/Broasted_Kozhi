@@ -1,199 +1,677 @@
-import { useState, useEffect } from 'react';
-import { Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Eye,
+  EyeOff,
+  AlertCircle,
+  User,
+  Lock,
+  RotateCcw,
+  ShieldCheck,
+  ArrowRight,
+  CheckCircle2,
+} from 'lucide-react';
+import { useBilling } from '../context/BillingContext';
 import logo1 from '../assets/Logo/Logo_1.png';
 
 // Hardcoded credentials — change as needed
 const VALID_USER = 'admin';
 const VALID_PASS = 'bk@2024';
+const REMEMBER_KEY = 'bk_remember_user';
 
 export default function LoginPage({ onLogin }) {
-  const [username, setUsername] = useState('');
+  const { storeSettings } = useBilling();
+  const displayStoreName = (storeSettings?.storeName || 'Broasted Kozhi').trim();
+  const formattedAddress = (storeSettings?.address || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(', ');
+  const rawPhone = (storeSettings?.phone || '').trim();
+  const digitsOnly = rawPhone.replace(/\D/g, '');
+  const formattedPhone = !rawPhone
+    ? ''
+    : rawPhone.startsWith('+')
+    ? rawPhone
+    : digitsOnly.length === 10
+    ? `+91 ${digitsOnly.slice(0, 5)} ${digitsOnly.slice(5)}`
+    : rawPhone;
+  const terminalLabel = formattedAddress.toLowerCase().includes('theni')
+    ? 'Theni Terminal'
+    : `${displayStoreName} Terminal`;
+
+  const [username, setUsername] = useState(() => {
+    try {
+      return localStorage.getItem(REMEMBER_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(REMEMBER_KEY));
+    } catch {
+      return false;
+    }
+  });
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState('');
+  const [shakeError, setShakeError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
+  const [focusedField, setFocusedField] = useState(null); // 'username' | 'password' | null
+  const [animKey, setAnimKey] = useState(0);
+  const [spinReplay, setSpinReplay] = useState(false);
 
-  useEffect(() => {
-    // Trigger entrance animation after mount
-    const t = setTimeout(() => setMounted(true), 60);
-    return () => clearTimeout(t);
-  }, []);
+  const triggerReplay = () => {
+    setSpinReplay(true);
+    setAnimKey((k) => k + 1);
+    setTimeout(() => setSpinReplay(false), 550);
+  };
+
+  const triggerError = (msg) => {
+    setError(msg);
+    setShakeError(true);
+    setTimeout(() => setShakeError(false), 450);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
     if (!username.trim() || !password.trim()) {
-      setError('Please fill in both fields.');
+      triggerError('Please enter both username and password.');
       return;
     }
     setLoading(true);
-    // Simulate a brief auth delay for UX
     setTimeout(() => {
-      if (username === VALID_USER && password === VALID_PASS) {
+      if (username.trim() === VALID_USER && password === VALID_PASS) {
+        try {
+          if (rememberMe) {
+            localStorage.setItem(REMEMBER_KEY, username.trim());
+          } else {
+            localStorage.removeItem(REMEMBER_KEY);
+          }
+        } catch {
+          // ignore
+        }
+        setLoginSuccess(true);
         localStorage.setItem('bk_auth', '1');
-        onLogin();
+        setTimeout(() => {
+          onLogin();
+        }, 420);
       } else {
         setLoading(false);
-        setError('Invalid username or password.');
+        triggerError('Invalid username or password. Please try again.');
       }
-    }, 800);
+    }, 680);
   };
 
   return (
-    <div className="min-h-screen w-screen flex overflow-hidden bg-[#fdf8f0]">
-
-      {/* ── LEFT PANEL ── */}
+    <div className="min-h-screen w-screen flex bg-white overflow-hidden select-none">
+      {/* ── LEFT PANEL: Clean Sign-In Form ── */}
       <div
-        className="hidden md:flex flex-col items-center justify-center w-[42%] relative overflow-hidden"
-        style={{
-          background: 'linear-gradient(145deg, #fff8ee 0%, #ffedc8 50%, #ffd98a 100%)',
-        }}
+        key={`left-${animKey}`}
+        className="w-full lg:w-[47%] flex flex-col justify-between px-6 sm:px-12 xl:px-16 py-7 bg-white relative z-20"
       >
-        {/* Decorative blobs */}
-        <div className="absolute w-72 h-72 rounded-full bg-bk-gold/20 -top-16 -left-16 blur-3xl" />
-        <div className="absolute w-56 h-56 rounded-full bg-bk-red/10 bottom-0 right-0 blur-2xl" />
-        <div className="absolute w-40 h-40 rounded-full bg-bk-gold/30 bottom-20 -left-10 blur-2xl" />
-
-        {/* Content */}
-        <div
-          className="relative z-10 flex flex-col items-center text-center px-10 transition-all duration-700"
-          style={{
-            opacity: mounted ? 1 : 0,
-            transform: mounted ? 'translateX(0)' : 'translateX(-40px)',
-          }}
-        >
-          {/* Logo circle */}
-          <div className="w-36 h-36 rounded-3xl bg-white shadow-2xl flex items-center justify-center mb-8 ring-4 ring-bk-gold/30">
-            <img src={logo1} alt="Broasted Kozhi" className="w-28 h-28 object-contain" />
+        {/* Top Bar: Brand + Replay Animation */}
+        <div className="flex items-center justify-between gap-3 animate-login-left">
+          <div className="flex items-center gap-3.5">
+            <div className="relative">
+              <div className="absolute -inset-1.5 rounded-2xl bg-gradient-to-tr from-bk-red/25 via-bk-gold/30 to-bk-red/20 blur-md opacity-80 animate-pulse" />
+              <div className="relative w-12 h-12 rounded-2xl bg-white shadow-md border border-bk-gold/40 flex items-center justify-center p-1.5">
+                <img
+                  src={logo1}
+                  alt="Broasted Kozhi"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            </div>
+            <div>
+              <h1 className="text-lg sm:text-xl font-black tracking-tight text-bk-charcoal leading-none">
+                {displayStoreName === 'Broasted Kozhi' ? (
+                  <>
+                    Broasted <span className="text-bk-red">Kozhi</span>
+                  </>
+                ) : (
+                  displayStoreName
+                )}
+              </h1>
+              <p className="text-[10px] font-bold tracking-[0.14em] uppercase text-gray-400 mt-1">
+                Unified POS, Billing &amp; Analytics
+              </p>
+            </div>
           </div>
 
-          <h1 className="text-3xl font-extrabold text-bk-charcoal tracking-tight leading-tight">
-            BROASTED KOZHI
-          </h1>
-
-          <div className="flex items-center gap-3 mt-2 mb-6">
-            <span className="h-px w-10 bg-bk-gold" />
-            <span className="text-[11px] font-semibold tracking-[0.2em] uppercase text-bk-gold-dark">
-              Theni Branch
-            </span>
-            <span className="h-px w-10 bg-bk-gold" />
-          </div>
-
-          <p className="text-bk-charcoal/60 text-sm leading-relaxed max-w-[260px]">
-            Manage your billing, orders & revenue — all in one place. Built for speed.
-          </p>
+          <button
+            type="button"
+            onClick={triggerReplay}
+            title="Replay entrance animation"
+            className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold text-bk-charcoal/70 hover:text-bk-red bg-[#fdf8f0] hover:bg-red-50 border border-bk-gold/40 hover:border-bk-red/40 px-3 py-1.5 rounded-xl transition-all duration-200 active:scale-95 shadow-2xs"
+          >
+            <RotateCcw
+              size={13}
+              className={`transition-transform duration-500 ${spinReplay ? '-rotate-360' : ''}`}
+            />
+            <span>Replay Animation</span>
+          </button>
         </div>
 
-        {/* Bottom watermark */}
-        <p className="absolute bottom-5 text-[10px] text-bk-charcoal/30 tracking-widest uppercase">
-          © {new Date().getFullYear()} Broasted Kozhi · Theni
-        </p>
-      </div>
-
-      {/* ── RIGHT PANEL ── */}
-      <div className="flex-1 flex items-center justify-center px-6 py-10">
-        <div
-          className="w-full max-w-[400px] transition-all duration-700"
-          style={{
-            opacity: mounted ? 1 : 0,
-            transform: mounted ? 'translateY(0)' : 'translateY(30px)',
-          }}
-        >
-          {/* Mobile-only logo */}
-          <div className="flex flex-col items-center mb-8 md:hidden">
-            <img src={logo1} alt="Broasted Kozhi" className="w-20 h-20 object-contain mb-2" />
-            <p className="font-extrabold text-bk-charcoal text-lg tracking-wide">BROASTED KOZHI</p>
+        {/* Center Sign-In Box */}
+        <div className="w-full max-w-[390px] mx-auto my-auto py-8">
+          <div
+            className="mb-7 animate-login-left"
+            style={{ animationDelay: '70ms' }}
+          >
+            <h2 className="text-3xl font-black text-bk-charcoal tracking-tight">
+              Sign In
+            </h2>
+            <p className="text-xs sm:text-sm text-gray-500 mt-1.5">
+              Please enter your credentials to access your store terminal.
+            </p>
           </div>
 
-          {/* Heading */}
-          <div className="mb-8">
-            <h2 className="text-3xl font-extrabold text-bk-charcoal tracking-tight">Sign In</h2>
-            <p className="text-sm text-gray-400 mt-1.5">Access your admin portal</p>
-            <div className="mt-3 h-1 w-10 rounded-full bg-bk-red" />
-          </div>
-
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-
-            {/* Username */}
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-2">
-                Username
+          <form
+            onSubmit={handleSubmit}
+            className={`space-y-4 ${shakeError ? 'animate-shake' : ''}`}
+            noValidate
+          >
+            {/* Username Field */}
+            <div
+              className="animate-login-left"
+              style={{ animationDelay: '130ms' }}
+            >
+              <label
+                htmlFor="login-username"
+                className="block text-xs font-bold text-bk-charcoal/80 mb-1.5"
+              >
+                Username / Staff ID
               </label>
-              <input
-                id="login-username"
-                type="text"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => { setUsername(e.target.value); setError(''); }}
-                placeholder="Enter your username"
-                className="w-full border border-gray-200 rounded-xl px-4 py-3.5 text-sm text-bk-charcoal bg-white shadow-sm outline-none focus:border-bk-gold focus:ring-2 focus:ring-bk-gold/25 transition placeholder:text-gray-300"
-              />
+              <div className="relative flex items-center">
+                <User
+                  size={17}
+                  className={`absolute left-3.5 transition-colors duration-200 pointer-events-none ${
+                    focusedField === 'username' ? 'text-bk-red' : 'text-gray-400'
+                  }`}
+                />
+                <input
+                  id="login-username"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onFocus={() => setFocusedField('username')}
+                  onBlur={() => setFocusedField(null)}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    setError('');
+                  }}
+                  placeholder="Enter your Username / Staff ID"
+                  className="w-full border border-gray-200 rounded-xl pl-10 pr-4 py-3 text-sm font-medium text-bk-charcoal bg-white shadow-2xs outline-none focus:border-bk-red focus:ring-4 focus:ring-bk-red/10 transition-all placeholder:text-gray-400"
+                />
+              </div>
             </div>
 
-            {/* Password */}
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-2">
-                Password
+            {/* Password Field */}
+            <div
+              className="animate-login-left"
+              style={{ animationDelay: '190ms' }}
+            >
+              <label
+                htmlFor="login-password"
+                className="block text-xs font-bold text-bk-charcoal/80 mb-1.5"
+              >
+                Password / PIN
               </label>
-              <div className="relative">
+              <div className="relative flex items-center">
+                <Lock
+                  size={17}
+                  className={`absolute left-3.5 transition-colors duration-200 pointer-events-none ${
+                    focusedField === 'password' ? 'text-bk-red' : 'text-gray-400'
+                  }`}
+                />
                 <input
                   id="login-password"
                   type={showPass ? 'text' : 'password'}
                   autoComplete="current-password"
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); setError(''); }}
+                  onFocus={() => setFocusedField('password')}
+                  onBlur={() => setFocusedField(null)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError('');
+                  }}
                   placeholder="Enter your password"
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3.5 pr-12 text-sm text-bk-charcoal bg-white shadow-sm outline-none focus:border-bk-gold focus:ring-2 focus:ring-bk-gold/25 transition placeholder:text-gray-300"
+                  className="w-full border border-gray-200 rounded-xl pl-10 pr-11 py-3 text-sm font-medium text-bk-charcoal bg-white shadow-2xs outline-none focus:border-bk-red focus:ring-4 focus:ring-bk-red/10 transition-all placeholder:text-gray-400"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-300 hover:text-bk-charcoal transition"
+                  className="absolute right-3.5 text-gray-400 hover:text-bk-red transition p-0.5 rounded-md"
                   tabIndex={-1}
+                  title={showPass ? 'Hide password' : 'Show password'}
                 >
-                  {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </div>
 
-            {/* Error */}
+            {/* Remember Me Row */}
+            <div
+              className="flex items-center justify-between pt-0.5 animate-login-left"
+              style={{ animationDelay: '240ms' }}
+            >
+              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-bk-charcoal/75 hover:text-bk-charcoal">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-300 accent-bk-red cursor-pointer"
+                />
+                <span>Remember me</span>
+              </label>
+              <span className="text-[11px] font-bold text-bk-red/80">
+                {terminalLabel}
+              </span>
+            </div>
+
+            {/* Error Alert */}
             {error && (
-              <div className="flex items-center gap-2 bg-red-50 border border-red-100 text-red-600 text-sm px-4 py-3 rounded-xl animate-fadeSlideUp">
-                <AlertCircle size={15} className="shrink-0" />
-                {error}
+              <div className="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 text-xs font-bold px-3.5 py-2.5 rounded-xl animate-fadeSlideUp">
+                <AlertCircle size={15} className="shrink-0 text-red-600" />
+                <span>{error}</span>
               </div>
             )}
 
-            {/* Submit */}
-            <button
-              id="login-submit"
-              type="submit"
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 bg-bk-charcoal hover:bg-bk-red text-white font-bold text-sm py-4 rounded-xl shadow-lg transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed mt-2 group"
+            {/* Submit Button */}
+            <div
+              className="pt-1 animate-login-left"
+              style={{ animationDelay: '290ms' }}
             >
-              {loading ? (
-                <>
-                  <svg className="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                  </svg>
-                  Signing in…
-                </>
-              ) : (
-                <>
-                  <LogIn size={17} className="transition-transform group-hover:translate-x-0.5" />
-                  SIGN INTO PORTAL
-                </>
-              )}
-            </button>
+              <button
+                id="login-submit"
+                type="submit"
+                disabled={loading}
+                className={`btn-sheen w-full flex items-center justify-center gap-2 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-lg transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98] disabled:opacity-75 disabled:cursor-not-allowed group ${
+                  loginSuccess
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-500/30'
+                    : 'bg-gradient-to-r from-[#E4212B] via-[#d91a24] to-[#B8151E] shadow-[0_8px_22px_rgba(228,33,43,0.34)] hover:shadow-[0_12px_28px_rgba(228,33,43,0.42)]'
+                }`}
+              >
+                {loginSuccess ? (
+                  <>
+                    <CheckCircle2 size={18} className="animate-pop-badge" />
+                    <span>Welcome to Broasted Kozhi!</span>
+                  </>
+                ) : loading ? (
+                  <>
+                    <svg className="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
+                      <circle
+                        className="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      />
+                      <path
+                        className="opacity-85"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8v8z"
+                      />
+                    </svg>
+                    <span>Verifying Terminal…</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Login</span>
+                    <ArrowRight
+                      size={17}
+                      className="transition-transform duration-300 group-hover:translate-x-1"
+                    />
+                  </>
+                )}
+              </button>
+            </div>
           </form>
+        </div>
 
-          {/* Hint */}
-          <p className="text-center text-[11px] text-gray-300 tracking-widest uppercase mt-10">
-            Secure Admin Access · Broasted Kozhi
+        {/* Bottom Status Bar */}
+        <div
+          className="pt-4 border-t border-gray-100 space-y-2 animate-login-left"
+          style={{ animationDelay: '340ms' }}
+        >
+          <div className="flex items-center justify-between text-[11px] font-bold">
+            <span className="inline-flex items-center gap-1.5 text-emerald-600">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping opacity-75" />
+              <span className="w-2 h-2 rounded-full bg-emerald-500 -ml-3.5" />
+              Terminal Online &amp; Synced
+            </span>
+            <span className="text-gray-400">Protected Access</span>
+          </div>
+          <div className="flex items-center justify-center gap-1.5 text-[10.5px] font-semibold text-gray-400">
+            <ShieldCheck size={13} className="text-emerald-600 shrink-0" />
+            <span>Authorized Store Operators Only · Local Backup Enabled</span>
+          </div>
+          <p className="text-center text-[10.5px] font-bold text-gray-500">
+            Copyright &copy; {new Date().getFullYear()}{' '}
+            <span className="text-bk-red font-extrabold">Lucidargo</span> · All rights reserved
           </p>
+        </div>
+      </div>
+
+      {/* Seamless Vector S-Wave ClipPath Definition */}
+      <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
+        <defs>
+          <clipPath id="bkLoginWaveClip" clipPathUnits="objectBoundingBox">
+            <path d="M 0.11 0 C 0.03 0.23, 0.16 0.42, 0.07 0.66 C 0.01 0.82, 0.09 0.93, 0.13 1 L 1 1 L 1 0 Z" />
+          </clipPath>
+        </defs>
+      </svg>
+
+      {/* ── RIGHT PANEL: Smooth Unified S-Wave Slide From Right To Left ── */}
+      <div
+        key={`right-${animKey}`}
+        className="hidden lg:flex lg:w-[53%] relative overflow-hidden flex-col justify-between items-center text-white pl-20 xl:pl-28 pr-10 py-10 animate-right-curtain"
+        style={{
+          background:
+            'linear-gradient(135deg, #E4212B 0%, #C41620 48%, #6D0D14 100%)',
+          clipPath: 'url(#bkLoginWaveClip)',
+        }}
+      >
+
+        {/* Ambient Warm Glow Blobs */}
+        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-bk-gold/20 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 left-12 w-80 h-80 rounded-full bg-black/25 blur-3xl pointer-events-none" />
+
+        {/* Top Headline */}
+        <div className="relative z-10 text-center max-w-md mt-4 animate-login-hero">
+          <h2 className="text-3xl xl:text-4xl font-black leading-tight tracking-tight drop-shadow-sm">
+            It&apos;s not just about billing.
+            <br />
+            <span className="text-bk-gold">It&apos;s about speed &amp; taste.</span>
+          </h2>
+          <p className="text-sm text-white/85 font-medium mt-3">
+            Welcome to {displayStoreName} POS Hub!
+          </p>
+        </div>
+
+        {/* Animated Custom SVG Illustration (Terminal + Operators + Key + Lock) */}
+        <div
+          className="relative z-10 w-full max-w-[360px] my-auto animate-login-hero"
+          style={{ animationDelay: '180ms' }}
+        >
+          <svg
+            viewBox="0 0 380 280"
+            className="w-full h-auto drop-shadow-[0_20px_35px_rgba(0,0,0,0.28)]"
+          >
+            <defs>
+              <linearGradient id="bkTermBody" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#fff7eb" />
+              </linearGradient>
+              <linearGradient id="bkGoldGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FFE17D" />
+                <stop offset="100%" stopColor="#E8A800" />
+              </linearGradient>
+              <linearGradient id="bkLeafGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#FFC72C" stopOpacity="0.95" />
+                <stop offset="100%" stopColor="#E8A800" stopOpacity="0.7" />
+              </linearGradient>
+            </defs>
+
+            {/* Ground Shadow */}
+            <ellipse cx="195" cy="242" rx="135" ry="11" fill="rgba(0,0,0,0.22)" />
+
+            {/* Decorative Swaying Leaves Left & Right */}
+            <g className="animate-sway">
+              <path
+                d="M 88 232 C 50 198, 44 135, 76 96 C 102 128, 108 184, 88 232 Z"
+                fill="url(#bkLeafGrad)"
+              />
+              <path
+                d="M 86 232 C 74 190, 74 148, 76 105"
+                stroke="#fff7eb"
+                strokeOpacity="0.45"
+                strokeWidth="2"
+                fill="none"
+              />
+            </g>
+            <g className="animate-sway" style={{ animationDelay: '0.8s' }}>
+              <path
+                d="M 294 232 C 334 198, 338 138, 304 100 C 280 132, 274 186, 294 232 Z"
+                fill="url(#bkLeafGrad)"
+              />
+              <path
+                d="M 296 232 C 306 190, 306 148, 304 108"
+                stroke="#fff7eb"
+                strokeOpacity="0.45"
+                strokeWidth="2"
+                fill="none"
+              />
+            </g>
+
+            {/* Monitor Stand */}
+            <rect x="178" y="198" width="34" height="32" rx="6" fill="#2A1B1B" />
+            <rect x="150" y="226" width="90" height="10" rx="5" fill="#2A1B1B" />
+
+            {/* Monitor Frame */}
+            <rect
+              x="95"
+              y="48"
+              width="200"
+              height="156"
+              rx="18"
+              fill="#2A1B1B"
+              stroke="rgba(255,199,44,0.45)"
+              strokeWidth="2"
+            />
+            {/* Screen Surface */}
+            <rect x="104" y="57" width="182" height="138" rx="12" fill="url(#bkTermBody)" />
+
+            {/* Browser Window Dots */}
+            <circle cx="118" cy="70" r="3.5" fill="#E4212B" />
+            <circle cx="129" cy="70" r="3.5" fill="#FFC72C" />
+            <circle cx="140" cy="70" r="3.5" fill="#10B981" />
+
+            {/* User Avatar Ring Inside Screen */}
+            <circle
+              cx="195"
+              cy="98"
+              r="18"
+              fill={focusedField === 'username' ? '#FFC72C' : '#fde8e8'}
+              stroke={focusedField === 'username' ? '#E4212B' : '#E4212B'}
+              strokeWidth="2.5"
+              className="transition-all duration-300"
+            />
+            <circle cx="195" cy="94" r="5.5" fill="#E4212B" />
+            <path
+              d="M 184 109 C 186 102, 204 102, 206 109"
+              fill="#E4212B"
+            />
+
+            {/* Screen Username Bar */}
+            <rect
+              x="138"
+              y="126"
+              width="114"
+              height="14"
+              rx="7"
+              fill="#f3ebe0"
+              stroke={focusedField === 'username' ? '#E4212B' : 'transparent'}
+              strokeWidth="1.5"
+            />
+            <rect
+              x="148"
+              y="131"
+              width={username ? Math.min(82, Math.max(24, username.length * 8)) : 52}
+              height="4"
+              rx="2"
+              fill="#2A1B1B"
+              fillOpacity="0.45"
+            />
+
+            {/* Screen Password Dots Bar */}
+            <rect
+              x="138"
+              y="146"
+              width="114"
+              height="14"
+              rx="7"
+              fill="#f3ebe0"
+              stroke={focusedField === 'password' ? '#E4212B' : 'transparent'}
+              strokeWidth="1.5"
+            />
+            {[0, 1, 2, 3, 4, 5].map((dotIdx) => (
+              <circle
+                key={dotIdx}
+                cx={150 + dotIdx * 10}
+                cy="153"
+                r="2.4"
+                fill={
+                  password.length > dotIdx
+                    ? '#E4212B'
+                    : focusedField === 'password'
+                    ? '#E8A800'
+                    : '#b5a89c'
+                }
+              />
+            ))}
+
+            {/* Screen Mini Login CTA */}
+            <rect
+              x="160"
+              y="168"
+              width="70"
+              height="15"
+              rx="7.5"
+              fill={loginSuccess ? '#10B981' : '#E4212B'}
+            />
+
+            {/* Left Operator Figure + Floating Golden Key */}
+            <g className="animate-float-slow">
+              {/* Character Legs */}
+              <rect x="86" y="188" width="7" height="44" rx="3.5" fill="#1F1414" />
+              <rect x="97" y="188" width="7" height="44" rx="3.5" fill="#1F1414" />
+              {/* Torso */}
+              <rect x="81" y="146" width="28" height="46" rx="11" fill="#FFC72C" />
+              {/* Head */}
+              <circle cx="95" cy="130" r="11.5" fill="#2A1B1B" />
+              <circle cx="95" cy="132" r="8" fill="#f7c8a0" />
+              {/* Arm Holding Key */}
+              <path
+                d="M 104 156 L 130 165"
+                stroke="#FFC72C"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+              {/* Oversized Security Key */}
+              <g
+                transform={
+                  focusedField === 'password'
+                    ? 'translate(132, 154) rotate(-8)'
+                    : 'translate(130, 158) rotate(6)'
+                }
+              >
+                <circle
+                  cx="0"
+                  cy="8"
+                  r="11"
+                  fill="none"
+                  stroke="#f1f5f9"
+                  strokeWidth="5"
+                />
+                <circle
+                  cx="0"
+                  cy="8"
+                  r="11"
+                  fill="none"
+                  stroke="url(#bkGoldGrad)"
+                  strokeWidth="2.5"
+                />
+                <rect x="10" y="5.5" width="32" height="5" rx="2.5" fill="#f1f5f9" />
+                <rect x="29" y="10" width="4" height="7" rx="1.5" fill="#f1f5f9" />
+                <rect x="36" y="10" width="4" height="5" rx="1.5" fill="#f1f5f9" />
+              </g>
+            </g>
+
+            {/* Right Security Figure + Animated Padlock */}
+            <g className="animate-float-reverse">
+              {/* Legs */}
+              <rect x="284" y="190" width="7" height="42" rx="3.5" fill="#1F1414" />
+              <rect x="295" y="190" width="7" height="42" rx="3.5" fill="#1F1414" />
+              {/* Torso */}
+              <rect x="279" y="148" width="28" height="46" rx="11" fill="#2A1B1B" />
+              <rect x="284" y="152" width="18" height="22" rx="6" fill="#E4212B" />
+              {/* Head */}
+              <circle cx="293" cy="132" r="11" fill="#f7c8a0" />
+              <path
+                d="M 282 130 C 282 119, 304 119, 304 130 Z"
+                fill="#1F1414"
+              />
+              {/* Glowing Golden Padlock */}
+              <g transform="translate(245, 174)">
+                <path
+                  d={
+                    loginSuccess
+                      ? 'M 10 14 L 10 4 C 10 -6, 30 -6, 30 0'
+                      : 'M 10 16 L 10 8 C 10 -2, 30 -2, 30 8 L 30 16'
+                  }
+                  fill="none"
+                  stroke="#f8fafc"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                />
+                <rect
+                  x="2"
+                  y="14"
+                  width="36"
+                  height="32"
+                  rx="8"
+                  fill={loginSuccess ? '#10B981' : 'url(#bkGoldGrad)'}
+                  stroke="#ffffff"
+                  strokeOpacity="0.4"
+                  strokeWidth="1.5"
+                />
+                <circle cx="20" cy="28" r="4" fill="#2A1B1B" />
+                <rect x="18.5" y="30" width="3" height="7" rx="1.5" fill="#2A1B1B" />
+              </g>
+            </g>
+
+            {/* Twinkling Golden Sparkles */}
+            <path
+              d="M 74 68 L 77 75 L 84 78 L 77 81 L 74 88 L 71 81 L 64 78 L 71 75 Z"
+              fill="#FFC72C"
+              className="animate-twinkle"
+            />
+            <path
+              d="M 314 56 L 316.5 62 L 322.5 64.5 L 316.5 67 L 314 73 L 311.5 67 L 305.5 64.5 L 311.5 62 Z"
+              fill="#FFE17D"
+              className="animate-twinkle"
+              style={{ animationDelay: '0.9s' }}
+            />
+            <path
+              d="M 332 104 L 334 108 L 338 110 L 334 112 L 332 116 L 330 112 L 326 110 L 330 108 Z"
+              fill="#ffffff"
+              className="animate-twinkle"
+              style={{ animationDelay: '1.6s' }}
+            />
+          </svg>
+        </div>
+
+        {/* Bottom Store Footer (Live Synced with Settings) */}
+        <div
+          className="relative z-10 w-full max-w-md pt-4 border-t border-white/20 text-center lg:text-left animate-login-hero"
+          style={{ animationDelay: '260ms' }}
+        >
+          {formattedAddress && (
+            <p className="text-[11px] font-medium text-white/85 leading-relaxed">
+              {formattedAddress}
+            </p>
+          )}
+          <div className="flex items-center justify-center lg:justify-start gap-4 mt-1 text-[11px] font-bold flex-wrap">
+            {formattedPhone && <span className="text-bk-gold">{formattedPhone}</span>}
+            <span className="text-white/70">{displayStoreName} Bill Hub v2.0</span>
+            <span className="text-white/60">&copy; {new Date().getFullYear()} Lucidargo</span>
+          </div>
         </div>
       </div>
     </div>

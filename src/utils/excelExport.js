@@ -1,8 +1,10 @@
 import * as XLSX from 'xlsx';
+import { getOrderPaymentAmounts } from './paymentUtils';
 
 export function exportOrdersToExcel(orders, filename = 'BK_Orders.xlsx') {
   const rows = [];
   orders.forEach((order) => {
+    const { cash, upi, card } = getOrderPaymentAmounts(order);
     order.items.forEach((item, idx) => {
       rows.push({
         'Invoice No': idx === 0 ? order.invoiceNo : '',
@@ -10,6 +12,9 @@ export function exportOrdersToExcel(orders, filename = 'BK_Orders.xlsx') {
         Customer: idx === 0 ? order.customerName || '-' : '',
         'Customer Phone': idx === 0 ? order.customerPhone || '-' : '',
         Payment: idx === 0 ? order.paymentMode : '',
+        'Cash Paid': idx === 0 ? cash : '',
+        'UPI Paid': idx === 0 ? upi : '',
+        'Card Paid': idx === 0 ? card : '',
         Item: item.name,
         Variant: item.variant || '-',
         Qty: item.qty,
@@ -22,7 +27,8 @@ export function exportOrdersToExcel(orders, filename = 'BK_Orders.xlsx') {
 
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
-    { wch: 10 }, { wch: 20 }, { wch: 16 }, { wch: 16 }, { wch: 10 },
+    { wch: 10 }, { wch: 20 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
+    { wch: 11 }, { wch: 11 }, { wch: 11 },
     { wch: 30 }, { wch: 12 }, { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 12 },
   ];
   const workbook = XLSX.utils.book_new();

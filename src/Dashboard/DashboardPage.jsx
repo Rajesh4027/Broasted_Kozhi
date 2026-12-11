@@ -1,31 +1,33 @@
 import { useState, useMemo } from 'react';
-import { Menu, Calendar, Filter, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Menu, Calendar, X, FileSpreadsheet, Clock } from 'lucide-react';
 import { useBilling } from '../context/BillingContext';
+import { exportOrdersToExcel } from '../utils/excelExport';
 import StatsCards from './StatsCards';
 import RevenueChart from './RevenueChart';
 import PaymentBreakdown from './PaymentBreakdown';
 import TopItemsTable from './TopItemsTable';
 import RecentTransactions from './RecentTransactions';
 
-export default function DashboardPage({ onViewOrder, onToggleSidebar, collapsed }) {
+function getLocalDateStr(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export default function DashboardPage({ onViewOrder, onToggleSidebar, onNavigateOrders }) {
   const now = new Date();
   const { orders } = useBilling();
 
   // Analytics Filter States — Defaulting to 'Today'
-  const [timeFilter, setTimeFilter] = useState('Today'); // 'Today' | 'Week' | 'Month' | 'All Time' | 'Custom'
-  const [startDate, setStartDate] = useState(() => {
-    const d = new Date();
-    return d.toISOString().split('T')[0];
-  });
-  const [endDate, setEndDate] = useState(() => {
-    const d = new Date();
-    return d.toISOString().split('T')[0];
-  });
+  const [timeFilter, setTimeFilter] = useState('Today'); // 'Today' | 'Yesterday' | 'Week' | 'Month' | 'All Time' | 'Custom'
+  const [startDate, setStartDate] = useState(() => getLocalDateStr());
+  const [endDate, setEndDate] = useState(() => getLocalDateStr());
 
   // Reset filter back to default (Today)
   const handleResetFilter = () => {
     setTimeFilter('Today');
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalDateStr();
     setStartDate(today);
     setEndDate(today);
   };
@@ -37,6 +39,13 @@ export default function DashboardPage({ onViewOrder, onToggleSidebar, collapsed 
     if (timeFilter === 'Today') {
       const todayStr = currentDate.toDateString();
       return orders.filter((o) => new Date(o.date).toDateString() === todayStr);
+    }
+
+    if (timeFilter === 'Yesterday') {
+      const yest = new Date(currentDate);
+      yest.setDate(yest.getDate() - 1);
+      const yestStr = yest.toDateString();
+      return orders.filter((o) => new Date(o.date).toDateString() === yestStr);
     }
 
     if (timeFilter === 'Week') {
@@ -54,10 +63,8 @@ export default function DashboardPage({ onViewOrder, onToggleSidebar, collapsed 
     }
 
     if (timeFilter === 'Custom') {
-      const start = startDate ? new Date(startDate) : new Date(0);
-      start.setHours(0, 0, 0, 0);
-      const end = endDate ? new Date(endDate) : new Date();
-      end.setHours(23, 59, 59, 999);
+      const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date(0);
+      const end = endDate ? new Date(`${endDate}T23:59:59.999`) : new Date();
       return orders.filter((o) => {
         const d = new Date(o.date);
         return d >= start && d <= end;
@@ -68,10 +75,22 @@ export default function DashboardPage({ onViewOrder, onToggleSidebar, collapsed 
     return orders;
   }, [orders, timeFilter, startDate, endDate]);
 
+  const handleExportPeriod = () => {
+    const label = timeFilter === 'Custom' ? `${startDate}_to_${endDate}` : timeFilter.replace(/\s+/g, '_');
+    exportOrdersToExcel(filteredOrders, `BK_Dashboard_${label}.xlsx`);
+  };
+
+  const todayDisplay = now.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
   return (
     <div className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-[#f7f0e8]">
       {/* ── Top Header Bar ── */}
-      <div className="bg-white px-4 py-3 sm:py-4 border-b border-bk-gold/30 flex items-center justify-between shrink-0">
+      <div className="bg-white px-4 sm:px-6 py-3 sm:py-3.5 border-b border-bk-gold/30 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
           <button
             onClick={onToggleSidebar}
@@ -80,59 +99,90 @@ export default function DashboardPage({ onViewOrder, onToggleSidebar, collapsed 
           >
             <Menu size={20} />
           </button>
-          <h1 className="text-lg sm:text-xl font-extrabold text-bk-charcoal">Analytics &amp; Sales Dashboard</h1>
+          <div>
+            <h1 className="text-lg sm:text-xl font-black text-bk-charcoal tracking-tight">
+              Analytics &amp; Sales Dashboard
+            </h1>
+            <p className="text-[11px] text-gray-500 font-medium hidden sm:flex items-center gap-1.5">
+              <Clock size={11} className="text-bk-gold-dark" />
+              <span>{todayDisplay} · Broasted Kozhi POS Hub</span>
+            </p>
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleExportPeriod}
+          disabled={filteredOrders.length === 0}
+          className={`flex items-center gap-1.5 text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl transition shadow-sm active:scale-95 shrink-0 ${
+            filteredOrders.length === 0
+              ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+              : 'bg-bk-gold hover:bg-bk-gold-dark text-bk-charcoal'
+          }`}
+          title="Export filtered orders to Excel"
+        >
+          <FileSpreadsheet size={15} />
+          <span className="hidden sm:inline">Export Report</span>
+        </button>
       </div>
 
       {/* ── Main content ── */}
-      <div className="flex-1 p-4 md:p-6 space-y-6 max-w-screen-2xl w-full mx-auto">
-
+      <div className="flex-1 p-4 md:p-6 space-y-5 max-w-screen-2xl w-full mx-auto">
         {/* ── Analytics Time & Range Filter Bar ── */}
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-bk-gold/30 flex flex-wrap items-center justify-between gap-3 animate-fadeSlideUp">
+        <div className="bg-white rounded-3xl p-4 shadow-sm border border-bk-gold/25 flex flex-wrap items-center justify-between gap-3 animate-fadeSlideUp">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-bk-red/10 flex items-center justify-center text-bk-red shrink-0">
-              <Calendar size={20} />
+            <div className="w-10 h-10 rounded-2xl bg-bk-red/10 flex items-center justify-center text-bk-red shrink-0">
+              <Calendar size={19} />
             </div>
             <div>
               <p className="text-xs font-extrabold text-bk-charcoal uppercase tracking-wider flex items-center gap-1.5">
                 Analytics Period Filter
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               </p>
-              <p className="text-xs text-gray-500 font-medium flex items-center gap-2">
-                <span>Active View: <strong className="text-bk-red font-extrabold">{timeFilter === 'Custom' ? `${startDate} to ${endDate}` : timeFilter}</strong> ({filteredOrders.length} orders found)</span>
+              <p className="text-xs text-gray-500 font-medium">
+                Active View:{' '}
+                <strong className="text-bk-red font-extrabold">
+                  {timeFilter === 'Custom' ? `${startDate} to ${endDate}` : timeFilter}
+                </strong>{' '}
+                ({filteredOrders.length} order{filteredOrders.length !== 1 ? 's' : ''} found)
               </p>
             </div>
           </div>
 
           {/* Filter Preset Buttons + Reset Filter Button */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {['Today', 'Week', 'Month', 'All Time', 'Custom'].map((filter) => {
+            {['Today', 'Yesterday', 'Week', 'Month', 'All Time', 'Custom'].map((filter) => {
               const isActive = timeFilter === filter;
               return (
                 <button
                   key={filter}
+                  type="button"
                   onClick={() => setTimeFilter(filter)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all duration-200 flex items-center gap-1.5 active:scale-95 ${
                     isActive
-                      ? 'bg-bk-red text-white shadow-md shadow-bk-red/20 ring-2 ring-bk-red/30'
-                      : 'bg-bk-cream text-bk-charcoal/80 hover:bg-bk-gold/20 hover:text-bk-charcoal border border-bk-gold/30'
+                      ? 'bg-bk-red text-white shadow-md shadow-bk-red/20 ring-2 ring-bk-red/25'
+                      : 'bg-bk-cream text-bk-charcoal/80 hover:bg-bk-gold/25 hover:text-bk-charcoal border border-bk-gold/30'
                   }`}
                 >
                   {filter === 'Custom' && <Calendar size={13} />}
-                  {filter === 'Today' ? 'Today (Default)' : filter === 'Custom' ? 'Custom Range' : filter}
+                  {filter === 'Today'
+                    ? 'Today (Default)'
+                    : filter === 'Custom'
+                    ? 'Custom Range'
+                    : filter}
                 </button>
               );
             })}
 
-            {/* Cancel / Reset Filter Button (✕) */}
             {timeFilter !== 'Today' && (
               <button
+                type="button"
                 onClick={handleResetFilter}
                 className="px-3 py-2 rounded-xl text-xs font-extrabold text-red-600 hover:text-white bg-red-50 hover:bg-red-600 border border-red-200 transition-all duration-200 flex items-center gap-1 shadow-xs active:scale-95 animate-fadeSlideUp"
                 title="Reset filter to Today"
               >
                 <X size={14} />
-                <span>Reset Filter</span>
+                <span>Reset</span>
               </button>
             )}
           </div>
@@ -165,17 +215,26 @@ export default function DashboardPage({ onViewOrder, onToggleSidebar, collapsed 
         {/* KPI cards */}
         <StatsCards ordersProp={filteredOrders} timeFilter={timeFilter} />
 
-        {/* Revenue chart — full width */}
-        <RevenueChart ordersProp={filteredOrders} timeFilter={timeFilter} />
+        {/* Redesigned Revenue Trajectory Chart — full width */}
+        <RevenueChart
+          ordersProp={filteredOrders}
+          timeFilter={timeFilter}
+          startDate={startDate}
+          endDate={endDate}
+        />
 
-        {/* 2-col: Payment breakdown + Top items */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* 2-col: Payment breakdown + Top selling items */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <PaymentBreakdown ordersProp={filteredOrders} />
           <TopItemsTable ordersProp={filteredOrders} />
         </div>
 
         {/* Recent transactions — full width */}
-        <RecentTransactions onView={onViewOrder} ordersProp={filteredOrders} />
+        <RecentTransactions
+          onView={onViewOrder}
+          ordersProp={filteredOrders}
+          onNavigateOrders={onNavigateOrders}
+        />
 
         {/* Footer */}
         <p className="text-center text-[11px] text-gray-400 pb-4">

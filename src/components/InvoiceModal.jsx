@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { X, Printer, CheckCircle2 } from 'lucide-react';
 import { useBilling } from '../context/BillingContext';
 import logo2 from '../assets/Logo/Logo_2.png';
+import { isSplitPaymentOrder, getOrderPaymentAmounts } from '../utils/paymentUtils';
 
 const CLOSE_AFTER = 20; // seconds
 
@@ -16,6 +17,27 @@ export default function InvoiceModal({ order, onClose }) {
   const countRef = useRef(CLOSE_AFTER);
   const timerRef = useRef(null);
 
+  const triggerClose = () => {
+    clearInterval(timerRef.current);
+    setIsClosing(true);
+    setTimeout(() => onClose(), 700);
+  };
+
+  // ── Start countdown immediately when modal opens ──
+  useEffect(() => {
+    if (!order) return;
+    countRef.current = CLOSE_AFTER;
+    timerRef.current = setInterval(() => {
+      countRef.current -= 1;
+      setCountdown(countRef.current);
+      if (countRef.current <= 0) {
+        clearInterval(timerRef.current);
+        triggerClose();
+      }
+    }, 1000);
+    return () => clearInterval(timerRef.current);
+  }, [order]);
+
   if (!order) return null;
 
   const dateObj = new Date(order.date);
@@ -28,26 +50,6 @@ export default function InvoiceModal({ order, onClose }) {
     .filter(Boolean);
 
   const curr = storeSettings?.currencySymbol || '₹';
-
-  const triggerClose = () => {
-    clearInterval(timerRef.current);
-    setIsClosing(true);
-    setTimeout(() => onClose(), 700);
-  };
-
-  // ── Start countdown immediately when modal opens ──
-  useEffect(() => {
-    countRef.current = CLOSE_AFTER;
-    timerRef.current = setInterval(() => {
-      countRef.current -= 1;
-      setCountdown(countRef.current);
-      if (countRef.current <= 0) {
-        clearInterval(timerRef.current);
-        triggerClose();
-      }
-    }, 1000);
-    return () => clearInterval(timerRef.current);
-  }, []);
 
   const handlePrint = async () => {
     // Stop the auto-close timer immediately so the modal never closes prematurely
@@ -105,7 +107,7 @@ export default function InvoiceModal({ order, onClose }) {
       {/* ── Backdrop ── */}
       <div
         id="invoice-modal-backdrop"
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] print:hidden"
+        className="fixed inset-0 z-[80] bg-black/50 backdrop-blur-sm print:hidden"
         style={{
           transition: 'opacity 0.5s ease',
           opacity: isClosing ? 0 : 1,
@@ -116,7 +118,7 @@ export default function InvoiceModal({ order, onClose }) {
       {/* ── Slide-in Panel ── */}
       <aside
         id="invoice-modal-aside"
-        className="fixed top-0 right-0 h-full z-50 flex flex-col bg-white border-l border-bk-gold/30 shadow-2xl print:static print:w-full print:border-none print:shadow-none"
+        className="fixed top-0 right-0 h-full z-[90] flex flex-col bg-white border-l border-bk-gold/30 shadow-2xl print:static print:w-full print:border-none print:shadow-none"
         style={{
           width: '420px',
           maxWidth: '100vw',
@@ -144,72 +146,87 @@ export default function InvoiceModal({ order, onClose }) {
 
         {/* ── Invoice Body ── */}
         <div id="invoice-modal-body" className="flex-1 overflow-y-auto">
-          <div id="invoice-print-area" className="p-6">
+          <div id="invoice-print-area" className="p-6 text-black">
             <div className="flex flex-col items-center text-center mb-3">
               <div className="flex justify-center w-full text-center mb-2">
                 <img src={logo2} alt={storeSettings?.storeName || 'Broasted Kozhi'} className="h-12 w-auto object-contain mx-auto" />
               </div>
               {addressLines.map((line, idx) => (
-                <p key={idx} className="text-xs leading-snug text-bk-charcoal/80 text-center">{line}</p>
+                <p key={idx} className="text-xs leading-snug text-black font-semibold text-center">{line}</p>
               ))}
               {storeSettings?.phone && (
-                <p className="text-xs leading-snug text-bk-charcoal/90 font-bold mt-1 text-center">
+                <p className="text-xs leading-snug text-black font-extrabold mt-1 text-center">
                   Phone: {storeSettings.phone}
                 </p>
               )}
             </div>
 
-            <div className="border-t border-dashed border-bk-charcoal/30 my-2" />
-            <p className="text-center font-bold text-base mb-1">{storeSettings?.billTitle || 'Bill of Supply'}</p>
+            <div className="border-t border-dashed border-black/75 my-2" />
+            <p className="text-center font-black text-base text-black mb-1">{storeSettings?.billTitle || 'Bill of Supply'}</p>
 
-            <div className="flex justify-between text-[13px] text-bk-charcoal/80 mb-1">
+            <div className="flex justify-between text-[13px] text-black mb-1">
               <div>
-                <span className="font-extrabold text-bk-charcoal">{order.paymentMode}</span>
-                {order.customerName && <div className="font-semibold text-bk-charcoal/90">Customer: {order.customerName}</div>}
-                {order.customerPhone && <div className="font-medium text-bk-charcoal/75">Phone: {order.customerPhone}</div>}
+                <span className="font-black text-black">{order.paymentMode}</span>
+                {order.customerName && <div className="font-bold text-black">Customer: {order.customerName}</div>}
+                {order.customerPhone && <div className="font-semibold text-black">Phone: {order.customerPhone}</div>}
               </div>
-              <span className="text-right">
+              <span className="text-right font-semibold text-black">
                 Date: {dateStr}<br />
                 Time: {timeStr}<br />
                 Invoice no: #{order.invoiceNo}
               </span>
             </div>
 
-            <div className="border-t border-dashed border-bk-charcoal/30 my-2" />
+            <div className="border-t border-dashed border-black/75 my-2" />
 
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[13px] text-black">
               <thead>
-                <tr className="text-left border-b border-bk-charcoal/30">
-                  <th className="py-1 font-bold" style={{ width: '44%' }}>Item</th>
-                  <th className="py-1 font-bold text-center" style={{ width: '12%' }}>Qty</th>
-                  <th className="py-1 font-bold text-right" style={{ width: '21%' }}>Price</th>
-                  <th className="py-1 font-bold text-right" style={{ width: '23%' }}>Amount</th>
+                <tr className="text-left border-b-2 border-black">
+                  <th className="py-1 font-black" style={{ width: '44%' }}>Item</th>
+                  <th className="py-1 font-black text-center" style={{ width: '12%' }}>Qty</th>
+                  <th className="py-1 font-black text-right" style={{ width: '21%' }}>Price</th>
+                  <th className="py-1 font-black text-right" style={{ width: '23%' }}>Amount</th>
                 </tr>
               </thead>
               <tbody>
                 {order.items.map((it) => (
-                  <tr key={it.key} className="border-b border-dashed border-bk-charcoal/15">
+                  <tr key={it.key} className="border-b border-dashed border-black/45 font-semibold">
                     <td className="py-1 pr-1">{it.name}{it.variant ? ` (${it.variant})` : ''}</td>
                     <td className="py-1 text-center">{it.qty}</td>
                     <td className="py-1 text-right">{it.unitPrice.toFixed(2)}</td>
-                    <td className="py-1 text-right">{(it.unitPrice * it.qty).toFixed(2)}</td>
+                    <td className="py-1 text-right font-bold">{(it.unitPrice * it.qty).toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
 
-            <div className="border-t border-dashed border-bk-charcoal/30 my-2" />
-            <div className="flex justify-between text-[13px]">
+            <div className="border-t border-dashed border-black/75 my-2" />
+            {isSplitPaymentOrder(order) && (() => {
+              const { cash, upi } = getOrderPaymentAmounts(order);
+              return (
+                <div className="mb-1.5 pb-1.5 border-b border-dashed border-black/50 space-y-0.5 text-[12px] text-black">
+                  <div className="flex justify-between font-bold">
+                    <span>Cash Paid</span>
+                    <span>{curr}{cash.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span>UPI Paid</span>
+                    <span>{curr}{upi.toFixed(2)}</span>
+                  </div>
+                </div>
+              );
+            })()}
+            <div className="flex justify-between text-[13px] font-bold text-black">
               <span>Subtotal</span>
               <span>{curr}{order.subtotal.toFixed(2)}</span>
             </div>
-            <div className="flex justify-between text-base font-extrabold text-bk-red mt-1">
+            <div className="invoice-total-row flex justify-between items-baseline text-lg font-black text-black mt-1 pt-1.5 border-t border-dashed border-black/75">
               <span>Total</span>
               <span>{curr}{order.total.toFixed(2)}</span>
             </div>
-            <div className="border-t border-dashed border-bk-charcoal/30 my-3" />
-            <p className="text-center text-xs font-bold">Terms &amp; Conditions</p>
-            <p className="text-center text-xs text-bk-charcoal/70">
+            <div className="border-t border-dashed border-black/75 my-3" />
+            <p className="text-center text-xs font-black text-black">Terms &amp; Conditions</p>
+            <p className="text-center text-xs font-semibold text-black">
               {storeSettings?.footerNote || 'Thank you for doing business with us.'}
             </p>
           </div>

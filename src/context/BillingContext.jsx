@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { CATEGORIES as INITIAL_CATEGORIES } from '../data/menuData';
+import { SPLIT_PAYMENT_MODE, roundCurrency, formatShortAmount } from '../utils/paymentUtils';
 
 const BillingContext = createContext(null);
 
@@ -8,6 +9,27 @@ const COUNTER_KEY = 'bk_invoice_counter_v1';
 const SETTINGS_KEY = 'bk_settings_v1';
 const MENU_KEY = 'bk_menu_categories_v1';
 const STAFF_KEY = 'bk_staff_list_v1';
+const ZOOM_KEY = 'bk_ui_zoom_v1';
+
+export const MIN_ZOOM = 75;
+export const MAX_ZOOM = 135;
+export const ZOOM_STEP = 5;
+
+function clampZoom(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 100;
+  const stepped = Math.round(num / ZOOM_STEP) * ZOOM_STEP;
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, stepped));
+}
+
+function loadZoom() {
+  try {
+    const raw = localStorage.getItem(ZOOM_KEY);
+    return raw ? clampZoom(raw) : 100;
+  } catch {
+    return 100;
+  }
+}
 
 export const INITIAL_STAFF = [
   { id: 'st-1', name: 'Admin Manager', role: 'Store Manager', shift: 'Morning Shift', status: 'Active', phone: '9865644549', email: 'admin@brostedkozhi.com', ordersHandled: 142 },
@@ -273,14 +295,97 @@ export function BillingProvider({ children }) {
   const [storeSettings, setStoreSettings] = useState(loadSettings);
   const [categories, setCategories] = useState(loadCategories);
   const [staffList, setStaffList] = useState(loadStaff);
+  const [zoomLevel, setZoomLevelState] = useState(loadZoom);
+  const [zoomHudVisible, setZoomHudVisible] = useState(false);
+  const zoomHudTimerRef = useRef(null);
 
-  // Active POS Customer state (voice & UI sync)
+  const setZoomLevel = useCallback((nextOrUpdater, showHud = false) => {
+    setZoomLevelState((prev) => {
+      const target = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      return clampZoom(target);
+    });
+    if (showHud) {
+      setZoomHudVisible(true);
+      if (zoomHudTimerRef.current) clearTimeout(zoomHudTimerRef.current);
+      zoomHudTimerRef.current = setTimeout(() => {
+        setZoomHudVisible(false);
+      }, 1800);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (zoomHudTimerRef.current) clearTimeout(zoomHudTimerRef.current);
+    };
+  }, []);
+
+  const zoomIn = useCallback(
+    (showHud = false) => setZoomLevel((z) => z + ZOOM_STEP, showHud),
+    [setZoomLevel]
+  );
+
+  const zoomOut = useCallback(
+    (showHud = false) => setZoomLevel((z) => z - ZOOM_STEP, showHud),
+    [setZoomLevel]
+  );
+
+  const resetZoom = useCallback(
+    (showHud = false) => setZoomLevel(100, showHud),
+    [setZoomLevel]
+  );
+
+  // Sync UI Zoom (Native Electron webFrame or compensated CSS zoom in browser)
+  useEffect(() => {
+    try {
+      localStorage.setItem(ZOOM_KEY, String(zoomLevel));
+    } catch {
+      // ignore storage errors
+    }
+
+    const factor = zoomLevel / 100;
+    if (window.electronAPI?.setZoomFactor) {
+      window.electronAPI.setZoomFactor(factor);
+      document.documentElement.removeAttribute('data-css-zoom');
+      document.documentElement.style.removeProperty('--bk-zoom');
+    } else {
+      document.documentElement.setAttribute('data-css-zoom', 'true');
+      document.documentElement.style.setProperty('--bk-zoom', String(factor));
+    }
+  }, [zoomLevel]);
+
+  // Global Keyboard Shortcuts: Ctrl/Cmd + (+ / - / 0)
+  useEffect(() => {
+    const handleZoomKeyDown = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+        e.preventDefault();
+        zoomIn(true);
+      } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+        e.preventDefault();
+        zoomOut(true);
+      } else if (e.key === '0' || e.code === 'Numpad0') {
+        e.preventDefault();
+        resetZoom(true);
+      }
+    };
+    window.addEventListener('keydown', handleZoomKeyDown);
+    return () => window.removeEventListener('keydown', handleZoomKeyDown);
+  }, [zoomIn, zoomOut, resetZoom]);
+
+  // Active POS Customer & Payment state (voice & UI sync)
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [paymentMode, setPaymentMode] = useState('Cash');
+  const [splitDraft, setSplitDraft] = useState({ source: null, value: '' });
 
   // Edit Existing Order State
   const [editingOrder, setEditingOrder] = useState(null);
   const [recentlyUpdatedInvoice, setRecentlyUpdatedInvoice] = useState(null);
+
+  const resetPaymentDraft = useCallback(() => {
+    setPaymentMode('Cash');
+    setSplitDraft({ source: null, value: '' });
+  }, []);
 
   const startEditOrder = useCallback((order) => {
     if (!order) return;
@@ -288,6 +393,16 @@ export function BillingProvider({ children }) {
     setCart((order.items || []).map((it) => ({ ...it })));
     setCustomerName(order.customerName || '');
     setCustomerPhone(order.customerPhone || '');
+    const mode = order.paymentMode || 'Cash';
+    setPaymentMode(mode);
+    if (mode === SPLIT_PAYMENT_MODE && order.paymentSplit) {
+      setSplitDraft({
+        source: 'cash',
+        value: formatShortAmount(order.paymentSplit.cash ?? 0),
+      });
+    } else {
+      setSplitDraft({ source: null, value: '' });
+    }
     setIsCartOpen(true);
   }, []);
 
@@ -296,8 +411,9 @@ export function BillingProvider({ children }) {
     setCart([]);
     setCustomerName('');
     setCustomerPhone('');
+    resetPaymentDraft();
     setIsCartOpen(false);
-  }, []);
+  }, [resetPaymentDraft]);
 
   useEffect(() => {
     localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
@@ -394,13 +510,18 @@ export function BillingProvider({ children }) {
       imported = await window.electronAPI.importBackup();
     }
     if (imported) {
-      if (Array.isArray(imported.orders)) setOrders(imported.orders);
+      if (Array.isArray(imported.orders)) {
+        setOrders(imported.orders);
+        if (editingOrder && !imported.orders.some((o) => o.invoiceNo === editingOrder.invoiceNo)) {
+          cancelEditOrder();
+        }
+      }
       if (imported.storeSettings) setStoreSettings((prev) => ({ ...prev, ...imported.storeSettings }));
       if (Array.isArray(imported.categories)) setCategories(imported.categories);
       return true;
     }
     return false;
-  }, []);
+  }, [editingOrder, cancelEditOrder]);
 
   const updateStoreSettings = useCallback((newSettings) => {
     setStoreSettings((prev) => ({ ...prev, ...newSettings }));
@@ -543,22 +664,48 @@ export function BillingProvider({ children }) {
     setCart((prev) => prev.filter((c) => c.key !== key));
   }, []);
 
-  const clearCart = useCallback(() => setCart([]), []);
+  const clearCart = useCallback(() => {
+    setCart([]);
+    setSplitDraft({ source: null, value: '' });
+  }, []);
 
   const cartTotal = cart.reduce((sum, c) => sum + c.unitPrice * c.qty, 0);
   const cartCount = cart.reduce((sum, c) => sum + c.qty, 0);
 
   const finalizeOrder = useCallback(
-    ({ paymentMode, customerName, customerPhone }) => {
+    ({ paymentMode, paymentSplit, customerName, customerPhone }) => {
       const now = new Date();
+      const resolvedMode = paymentMode || 'Cash';
+      const normalizedSplit =
+        resolvedMode === SPLIT_PAYMENT_MODE && paymentSplit
+          ? {
+              cash: roundCurrency(paymentSplit.cash),
+              upi: roundCurrency(paymentSplit.upi),
+            }
+          : null;
 
-      if (editingOrder) {
+      const editingTargetExists =
+        editingOrder && orders.some((o) => o.invoiceNo === editingOrder.invoiceNo);
+
+      if (editingTargetExists) {
         // Update existing invoice in place
         const targetInvoiceNo = editingOrder.invoiceNo;
+        const resolvedEditMode = paymentMode || editingOrder.paymentMode || 'Cash';
+        const editSplit =
+          resolvedEditMode === SPLIT_PAYMENT_MODE && paymentSplit
+            ? {
+                cash: roundCurrency(paymentSplit.cash),
+                upi: roundCurrency(paymentSplit.upi),
+              }
+            : resolvedEditMode === SPLIT_PAYMENT_MODE && editingOrder.paymentSplit
+            ? editingOrder.paymentSplit
+            : null;
+
         const updatedOrder = {
           ...editingOrder,
           date: now.toISOString(),
-          paymentMode: paymentMode || editingOrder.paymentMode || 'Cash',
+          paymentMode: resolvedEditMode,
+          paymentSplit: editSplit,
           customerName: customerName !== undefined ? customerName : editingOrder.customerName,
           customerPhone: customerPhone !== undefined ? customerPhone : editingOrder.customerPhone,
           items: cart.map((c) => ({ ...c })),
@@ -587,7 +734,8 @@ export function BillingProvider({ children }) {
       const order = {
         invoiceNo,
         date: now.toISOString(),
-        paymentMode: paymentMode || 'Cash',
+        paymentMode: resolvedMode,
+        ...(normalizedSplit ? { paymentSplit: normalizedSplit } : {}),
         customerName: customerName || '',
         customerPhone: customerPhone || '',
         items: cart.map((c) => ({ ...c })),
@@ -608,7 +756,10 @@ export function BillingProvider({ children }) {
       localStorage.setItem(COUNTER_KEY, String(maxInvoice));
       return remaining;
     });
-  }, []);
+    if (editingOrder && editingOrder.invoiceNo === invoiceNo) {
+      cancelEditOrder();
+    }
+  }, [editingOrder, cancelEditOrder]);
 
   const value = {
     cart,
@@ -625,6 +776,11 @@ export function BillingProvider({ children }) {
     setCustomerName,
     customerPhone,
     setCustomerPhone,
+    paymentMode,
+    setPaymentMode,
+    splitDraft,
+    setSplitDraft,
+    resetPaymentDraft,
     editingOrder,
     startEditOrder,
     cancelEditOrder,
@@ -649,6 +805,12 @@ export function BillingProvider({ children }) {
     updateStaffMember,
     deleteStaffMember,
     toggleStaffStatus,
+    zoomLevel,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    setZoomLevel,
+    zoomHudVisible,
   };
 
   return <BillingContext.Provider value={value}>{children}</BillingContext.Provider>;

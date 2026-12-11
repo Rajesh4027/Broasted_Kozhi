@@ -1,8 +1,10 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
   platform: process.platform,
+  setZoomFactor: (factor) => webFrame.setZoomFactor(factor),
+  getZoomFactor: () => webFrame.getZoomFactor(),
   getAppDataPath: () => ipcRenderer.invoke('get-app-data-path'),
   readFileData: (filename) => ipcRenderer.invoke('read-file-data', filename),
   writeFileData: (filename, data) => ipcRenderer.invoke('write-file-data', filename, data),

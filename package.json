@@ -1,8 +1,8 @@
 {
   "name": "bk-billing",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Broasted Kozhi Bill Hub Desktop Software",
-  "author": "Broasted Kozhi",
+  "author": "Lucidargo",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -19,7 +19,7 @@
   "build": {
     "appId": "com.broastedkozhi.billhub",
     "productName": "Broasted Kozhi Bill Hub",
-    "copyright": "Copyright © 2026 Broasted Kozhi",
+    "copyright": "Copyright © 2026 Lucidargo",
     "directories": {
       "output": "release"
     },
